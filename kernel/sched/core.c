@@ -2964,8 +2964,8 @@ void scheduler_tick(void)
 
 	raw_spin_lock(&rq->lock);
 	update_rq_clock(rq);
-	update_cpu_load_active(rq);
 	curr->sched_class->task_tick(rq, curr, 0);
+	update_cpu_load_active(rq);
 	sched_freq_tick(cpu);
 	psi_task_tick(rq);
 	raw_spin_unlock(&rq->lock);
