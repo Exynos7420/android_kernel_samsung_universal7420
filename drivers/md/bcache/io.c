@@ -252,7 +252,7 @@ void bch_generic_make_request(struct bio *bio, struct bio_split_pool *p)
 	closure_call(&s->cl, __bch_bio_submit_split, NULL, NULL);
 	return;
 submit:
-	bch_generic_make_request_hack(bio);
+	generic_make_request(bio);
 }
 
 /* Bios with headers */
