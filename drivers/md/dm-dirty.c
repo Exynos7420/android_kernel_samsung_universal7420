@@ -162,7 +162,7 @@ static void dirty_hash(struct bio *bio, int error)
 			goto free_all_res;
 		}
 
-		iovec = bio_iovec_idx(bio, idx + i);
+		iovec = &bio->bi_io_vec[idx + i];
 		if (idx + i >= bio->bi_vcnt) {
 			DMERR("Excedding vcnt: idx:%hu vcnt:%hu i:%d", idx, bio->bi_vcnt, i);
 			goto free_all_res;
