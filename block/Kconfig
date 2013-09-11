@@ -113,6 +113,11 @@ config JOURNAL_DATA_TAG_DEBUG
 	---help---
 	Enable FS journal tagging debug. If unsure, say N.
 
+config CMDLINE_PARSER
+	bool "Block device command line partition parser"
+	default n
+	---help---
+	Parsing command line, get the partitions information.
 
 menu "Partition Types"
 
