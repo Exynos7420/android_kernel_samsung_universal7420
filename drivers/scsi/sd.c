@@ -846,7 +846,7 @@ static int scsi_setup_flush_cmnd(struct scsi_device *sdp, struct request *rq)
 	if (sdp->host->by_ufs)
 		rq->timeout = SD_UFS_TIMEOUT;
 	else
-		rq->timeout = SD_FLUSH_TIMEOUT;
+		rq->timeout *= SD_FLUSH_TIMEOUT_MULTIPLIER;
 	rq->retries = SD_MAX_RETRIES;
 	rq->cmd[0] = SYNCHRONIZE_CACHE;
 	rq->cmd_len = 10;
@@ -1481,7 +1481,8 @@ static int sd_sync_cache(struct scsi_disk *sdkp)
 	if (sdp->host->by_ufs)
 		timeout = SD_UFS_FLUSH_TIMEOUT;
 	else
-		timeout = SD_FLUSH_TIMEOUT;
+		timeout = sdp->request_queue->rq_timeout
+			* SD_FLUSH_TIMEOUT_MULTIPLIER;
 
 	for (retries = 3; retries > 0; --retries) {
 		unsigned char cmd[10] = { 0 };
@@ -1492,8 +1493,8 @@ static int sd_sync_cache(struct scsi_disk *sdkp)
 		 * flush everything.
 		 */
 		res = scsi_execute_req_flags(sdp, cmd, DMA_NONE, NULL, 0,
-					     &sshdr, timeout,
-					     SD_MAX_RETRIES, NULL, REQ_PM);
+					     &sshdr, timeout, SD_MAX_RETRIES,
+					     NULL, REQ_PM);
 		if (res == 0)
 			break;
 	}
