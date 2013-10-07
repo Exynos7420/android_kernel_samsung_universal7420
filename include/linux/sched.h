@@ -2878,6 +2878,11 @@ static inline unsigned int task_cpu(const struct task_struct *p)
 #endif
 }
 
+static inline int task_node(const struct task_struct *p)
+{
+	return cpu_to_node(task_cpu(p));
+}
+
 extern void set_task_cpu(struct task_struct *p, unsigned int cpu);
 
 #else
