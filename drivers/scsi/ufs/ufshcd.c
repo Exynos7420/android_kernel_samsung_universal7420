@@ -1168,7 +1168,7 @@ static int ufshcd_map_sg(struct ufs_hba *hba, struct ufshcd_lrb *lrbp)
 #if defined(CONFIG_UFS_FMP_DM_CRYPT)
 	if (cmd->request->bio) {
 		sector_key = (cmd->request->bio->bi_sensitive_data == 1)? UFS_ENCRYPTION_SECTOR_BEGIN : UFS_BYPASS_SECTOR_BEGIN;
-		sector = cmd->request->bio->bi_sector;
+		sector = cmd->request->bio->bi_iter.bi_sector;
 	}
 #endif
 	sg_segments = scsi_dma_map(cmd);
@@ -1249,7 +1249,7 @@ static int ufshcd_map_sg_st(struct ufs_hba *hba, struct ufshcd_lrb *lrbp)
 	cmd = lrbp->cmd;
 	if (cmd->request->bio) {
 		sector_key = (hba->self_test_mode != 0)? UFS_ENCRYPTION_SECTOR_BEGIN : UFS_BYPASS_SECTOR_BEGIN;
-		sector = cmd->request->bio->bi_sector;
+		sector = cmd->request->bio->bi_iter.bi_sector;
 	}
 
 	sg_segments = scsi_dma_map(cmd);

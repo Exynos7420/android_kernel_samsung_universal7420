@@ -1066,7 +1066,7 @@ static void dw_mci_translate_sglist(struct dw_mci *host, struct mmc_data *data,
 		brq = container_of(data, struct mmc_blk_request, data);
 		if (brq) {
 			mq_rq = container_of(brq, struct mmc_queue_req, brq);
-			sector = mq_rq->req->bio->bi_sector;
+			sector = mq_rq->req->bio->bi_iter.bi_sector;
 			rw_size = (mq_rq->req->bio->bi_sensitive_data == 1) ?
 				DW_MMC_SECTOR_SIZE : DW_MMC_MAX_TRANSFER_SIZE;
 			sector_key = (mq_rq->req->bio->bi_sensitive_data == 1) ?

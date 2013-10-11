@@ -638,9 +638,9 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 #endif
 
 	bio->bi_bdev = v->data_dev->bdev;
-	bio->bi_sector = verity_map_sector(v, bio->bi_sector);
+	bio->bi_iter.bi_sector = verity_map_sector(v, bio->bi_iter.bi_sector);
 
-	if (((unsigned)bio->bi_sector | bio_sectors(bio)) &
+	if (((unsigned)bio->bi_iter.bi_sector | bio_sectors(bio)) &
 	    ((1 << (v->data_dev_block_bits - SECTOR_SHIFT)) - 1)) {
 		DMERR_LIMIT("unaligned io");
 		return -EIO;
@@ -657,8 +657,8 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 
 
 #ifdef DMV_ALTA
-    bitpos = bio->bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT);
-    nblks = bio->bi_size >> v->data_dev_block_bits;
+    bitpos = bio->bi_iter.bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT);
+    nblks = bio->bi_iter.bi_size >> v->data_dev_block_bits;
 
     while (nblks) {
         if (!test_bit(bitpos, (const volatile unsigned long *)v->verity_bitmap)) {
@@ -670,7 +670,7 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
     }
 
 #ifdef DMV_ALTA_PROF
-    total_blks += (bio->bi_size >> v->data_dev_block_bits);
+    total_blks += (bio->bi_iter.bi_size >> v->data_dev_block_bits);
     if ((total_blks - prev_total_blks) > 0x1000) {
         prev_total_blks = total_blks;
         DMERR_LIMIT("total_blks=%lu skipped_blks=%lu delta=%lu, device=%s", total_blks, skipped_blks, total_blks-skipped_blks, v->data_dev->name);
@@ -679,7 +679,7 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 
     if (skip == true) {
 #ifdef DMV_ALTA_PROF
-        skipped_blks += (bio->bi_size >> v->data_dev_block_bits);
+        skipped_blks += (bio->bi_iter.bi_size >> v->data_dev_block_bits);
 #endif
         goto skip_verity;
     }
@@ -689,7 +689,7 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 #endif
 
 #ifdef VERIFY_META_ONLY
-	if (start_meta && !is_metablock(bio->bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT)))
+	if (start_meta && !is_metablock(bio->bi_iter.bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT)))
 		goto skip_verity;
 #endif		
 
@@ -697,8 +697,8 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
 	io->v = v;
 	io->orig_bi_end_io = bio->bi_end_io;
 	io->orig_bi_private = bio->bi_private;
-	io->block = bio->bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT);
-	io->n_blocks = bio->bi_size >> v->data_dev_block_bits;
+	io->block = bio->bi_iter.bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT);
+	io->n_blocks = bio->bi_iter.bi_size >> v->data_dev_block_bits;
 
 	bio->bi_end_io = verity_end_io;
 	bio->bi_private = io;

@@ -247,17 +247,17 @@ static int dirty_map(struct dm_target *ti, struct bio *bio)
 	 * Its not the end of the world if the hash is not updated to the disk right
 	 * away. 
 	 */
-	if (bio_data_dir(bio) != WRITE || bio->bi_size == 0) 
+	if (bio_data_dir(bio) != WRITE || bio->bi_iter.bi_size == 0) 
 		goto process_bio;
 
-	if (bio->bi_size & ((1 << v->data_dev_block_bits) - 1) ||
-		(bio->bi_sector & ((1 << (v->data_dev_block_bits - SECTOR_SHIFT)) - 1))) {
-		DMERR("Not page size IO: size:%u, sector:%llu", bio->bi_size, (long long unsigned int)bio->bi_sector);
+	if (bio->bi_iter.bi_size & ((1 << v->data_dev_block_bits) - 1) ||
+		(bio->bi_iter.bi_sector & ((1 << (v->data_dev_block_bits - SECTOR_SHIFT)) - 1))) {
+		DMERR("Not page size IO: size:%u, sector:%llu", bio->bi_iter.bi_size, (long long unsigned int)bio->bi_iter.bi_sector);
 		return -EIO;
 	}
 
-	if(sector_to_block(v, bio->bi_sector) + bytes_to_block(v, bio->bi_size) > v->data_blocks) {
-		DMERR("Out of range. sector:%llu, size:%u", (long long unsigned int)bio->bi_sector, bio->bi_size);
+	if(sector_to_block(v, bio->bi_iter.bi_sector) + bytes_to_block(v, bio->bi_iter.bi_size) > v->data_blocks) {
+		DMERR("Out of range. sector:%llu, size:%u", (long long unsigned int)bio->bi_iter.bi_sector, bio->bi_iter.bi_size);
 		return -EIO;
 	}
 
@@ -271,9 +271,9 @@ static int dirty_map(struct dm_target *ti, struct bio *bio)
 	/* When bio is done. bi_sector points to offset from start of device, NOT the partition
 	 * Size is changed to 0 (the residual size). so save these values beforehand.
 	 */
-	io->block = bio->bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT); 
-	io->size = bio->bi_size;
-	io->idx = bio->bi_idx;
+	io->block = bio->bi_iter.bi_sector >> (v->data_dev_block_bits - SECTOR_SHIFT); 
+	io->size = bio->bi_iter.bi_size;
+	io->idx = bio->bi_iter.bi_idx;
 
 	/* Link io to bio structure now and assign an end function */
 	bio->bi_private = io;
