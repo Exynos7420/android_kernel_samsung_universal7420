@@ -1033,7 +1033,8 @@ struct pipe_inode_info;
 struct uts_namespace;
 
 struct load_weight {
-	unsigned long weight, inv_weight;
+	unsigned long weight;
+	u32 inv_weight;
 };
 
 extern unsigned long arch_scale_cpu_capacity(int cpu);
