@@ -6777,7 +6777,7 @@ static int nohz_test_cpu(int cpu)
 }
 #endif
 
-static inline int find_new_ilb(int call_cpu)
+static inline int find_new_ilb(void)
 {
 	int ilb = cpumask_first(nohz.idle_cpus_mask);
 	if (ilb < nr_cpu_ids && idle_cpu(ilb))
@@ -6797,7 +6797,7 @@ static void nohz_balancer_kick(int cpu)
 
 	nohz.next_balance++;
 
-	ilb_cpu = find_new_ilb(cpu);
+	ilb_cpu = find_new_ilb();
 
 	if (ilb_cpu >= nr_cpu_ids)
 		return;
