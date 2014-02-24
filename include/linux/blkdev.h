@@ -105,6 +105,7 @@ struct request {
 	union {
 		call_single_data_t csd;
 		struct work_struct mq_flush_work;
+		unsigned long fifo_time;
 	};
 
 	struct request_queue *q;
