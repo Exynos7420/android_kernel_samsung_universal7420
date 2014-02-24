@@ -158,7 +158,8 @@ void generic_exec_single(int cpu, call_single_data_t *csd, int wait)
  */
 void generic_smp_call_function_single_interrupt(void)
 {
-	struct llist_node *entry, *next;
+	struct llist_node *entry;
+	call_single_data_t *csd, *csd_next;
 
 	/*
 	 * Shouldn't receive this interrupt on a cpu that is not yet online.
@@ -168,13 +169,8 @@ void generic_smp_call_function_single_interrupt(void)
 	entry = llist_del_all(&__get_cpu_var(call_single_queue));
 	entry = llist_reverse_order(entry);
 
-	while (entry) {
-		call_single_data_t *csd;
+	llist_for_each_entry_safe(csd, csd_next, entry, llist) {
 		unsigned int csd_flags;
-
-		next = entry->next;
-
-		csd = llist_entry(entry, call_single_data_t, llist);
 
 		/*
 		 * 'csd' can be invalid after this call if flags == 0
@@ -191,8 +187,6 @@ void generic_smp_call_function_single_interrupt(void)
 		 */
 		if (csd_flags & CSD_FLAG_LOCK)
 			csd_unlock(csd);
-
-		entry = next;
 	}
 
 	/*
