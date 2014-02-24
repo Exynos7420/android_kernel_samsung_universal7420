@@ -19,19 +19,18 @@ extern void cpu_idle(void);
 
 typedef void (*smp_call_func_t)(void *info);
 struct __call_single_data {
-	union {
-		struct list_head list;
-		struct llist_node llist;
-	};
+	struct llist_node llist;
 	smp_call_func_t func;
 	void *info;
 	u16 flags;
+	/* 3.10 block layer only: blk-softirq completion lists, elevator fifo time */
+	struct list_head list;
 };
 
 /*
  * Use __aligned() to avoid to use 2 cache lines for 1 csd.
- * The 3.10 csd has a list_head (40 bytes on 64-bit, 20 on 32-bit), which is not a
- * power of 2: align to the next power of 2 (64 resp. 32) instead of the size.
+ * The 3.10 csd also has a list_head for the block layer (48 bytes on 64-bit, 24 on
+ * 32-bit), which is not a power of 2: align to the next power of 2 (64 resp. 32) instead of the size.
  */
 typedef struct __call_single_data call_single_data_t
 	__aligned(sizeof(struct __call_single_data) > 32 ? 64 : 32);
