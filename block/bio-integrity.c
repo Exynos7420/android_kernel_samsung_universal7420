@@ -168,10 +168,8 @@ EXPORT_SYMBOL(bio_integrity_add_page);
  */
 bool bio_integrity_enabled(struct bio *bio)
 {
-	struct blk_integrity *bi = bdev_get_integrity(bio->bi_bdev);
-
 	if (!bio_is_rw(bio))
-		return false;
+		return 0;
 
 	/* Already protected? */
 	if (bio_integrity(bio))
