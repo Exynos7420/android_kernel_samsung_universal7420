@@ -748,7 +748,7 @@ static int virtblk_probe(struct virtio_device *vdev)
 	q = vblk->disk->queue = blk_init_queue(virtblk_request, NULL);
 	if (!q) {
 		err = -ENOMEM;
-		goto out_put_disk;
+		goto out_free_tags;
 	}
 
 	if (use_bio)
@@ -855,6 +855,8 @@ static int virtblk_probe(struct virtio_device *vdev)
 out_del_disk:
 	del_gendisk(vblk->disk);
 	blk_cleanup_queue(vblk->disk->queue);
+out_free_tags:
+	blk_mq_free_tag_set(&vblk->tag_set);
 out_put_disk:
 	put_disk(vblk->disk);
 out_mempool:
@@ -882,6 +884,8 @@ static void virtblk_remove(struct virtio_device *vdev)
 
 	del_gendisk(vblk->disk);
 	blk_cleanup_queue(vblk->disk->queue);
+
+	blk_mq_free_tag_set(&vblk->tag_set);
 
 	/* Stop all the virtqueues. */
 	vdev->config->reset(vdev);
