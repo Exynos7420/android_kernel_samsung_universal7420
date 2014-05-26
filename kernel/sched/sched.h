@@ -1583,9 +1583,6 @@ extern unsigned long sched_task_util(struct task_struct *p);
  * onto the Stage 1 accessors, which provide the same scale-invariant
  * quantities on top of the 3.10 load tracking.
  */
-#define SCHED_CAPACITY_SHIFT	SCHED_POWER_SHIFT
-#define SCHED_CAPACITY_SCALE	SCHED_POWER_SCALE
-
 static inline unsigned long task_util(struct task_struct *p)
 {
 	return sched_task_util(p);

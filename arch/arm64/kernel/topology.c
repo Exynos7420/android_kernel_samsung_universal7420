@@ -27,38 +27,38 @@
 #include <asm/smp_plat.h>
 
 /*
- * cpu power table
+ * cpu capacity table
  * This per cpu data structure describes the relative capacity of each core.
  * On a heteregenous system, cores don't have the same computation capacity
- * and we reflect that difference in the cpu_power field so the scheduler can
- * take this difference into account during load balance. A per cpu structure
- * is preferred because each CPU updates its own cpu_power field during the
- * load balance except for idle cores. One idle core is selected to run the
- * rebalance_domains for all idle cores and the cpu_power can be updated
- * during this sequence.
+ * and we reflect that difference in the cpu_capacity field so the scheduler
+ * can take this difference into account during load balance. A per cpu
+ * structure is preferred because each CPU updates its own cpu_capacity field
+ * during the load balance except for idle cores. One idle core is selected
+ * to run the rebalance_domains for all idle cores and the cpu_capacity can be
+ * updated during this sequence.
  */
 static DEFINE_PER_CPU(unsigned long, cpu_scale);
 
-unsigned long arch_scale_freq_power(struct sched_domain *sd, int cpu)
+unsigned long arch_scale_freq_capacity(struct sched_domain *sd, int cpu)
 {
 	return per_cpu(cpu_scale, cpu);
 }
 
-static void set_power_scale(unsigned int cpu, unsigned long power)
+static void set_capacity_scale(unsigned int cpu, unsigned long capacity)
 {
-	per_cpu(cpu_scale, cpu) = power;
+	per_cpu(cpu_scale, cpu) = capacity;
 }
 
 /*
  * Absolute CPU compute capacity (EAS stage 1). Normalised so the most capable
- * CPU is SCHED_POWER_SCALE (1024). Read from the optional "sched-capacity"
+ * CPU is SCHED_CAPACITY_SCALE (1024). Read from the optional "sched-capacity"
  * DT property of each cpu node; CPUs without it default to 1024.
  *
- * Intentionally separate from cpu_scale above (the cpu_power hook used by the
- * CFS load balancer): changing cpu_power would change load-balancer behaviour
+ * Intentionally separate from cpu_scale above (the cpu_capacity hook used by
+ * the CFS load balancer): changing cpu_capacity would change load-balancer behaviour
  * on the existing HMP scheduler, which this stage must not do.
  */
-static DEFINE_PER_CPU(unsigned long, cpu_capacity_orig) = SCHED_POWER_SCALE;
+static DEFINE_PER_CPU(unsigned long, cpu_capacity_orig) = SCHED_CAPACITY_SCALE;
 
 unsigned long arch_scale_cpu_capacity(int cpu)
 {
@@ -212,11 +212,11 @@ struct cpu_efficiency {
  * Table of relative efficiency of each processors
  * The efficiency value must fit in 20bit and the final
  * cpu_scale value must be in the range
- *   0 < cpu_scale < 3*SCHED_POWER_SCALE/2
+ *   0 < cpu_scale < 3*SCHED_CAPACITY_SCALE/2
  * in order to return at most 1 when DIV_ROUND_CLOSEST
  * is used to compute the capacity of a CPU.
  * Processors that are not defined in the table,
- * use the default SCHED_POWER_SCALE value for cpu_scale.
+ * use the default SCHED_CAPACITY_SCALE value for cpu_scale.
  */
 static const struct cpu_efficiency table_efficiency[] = {
 	{ "arm,cortex-a57", 3891 },
@@ -235,9 +235,9 @@ static unsigned long middle_capacity = 1;
  * Iterate all CPUs' descriptor in DT and compute the efficiency
  * (as per table_efficiency). Also calculate a middle efficiency
  * as close as possible to  (max{eff_i} - min{eff_i}) / 2
- * This is later used to scale the cpu_power field such that an
- * 'average' CPU is of middle power. Also see the comments near
- * table_efficiency[] and update_cpu_power().
+ * This is later used to scale the cpu_capacity field such that an
+ * 'average' CPU is of middle capacity. Also see the comments near
+ * table_efficiency[] and update_cpu_capacity().
  */
 static int __init parse_dt_topology(void)
 {
@@ -339,17 +339,17 @@ static void __init parse_dt_cpu_power(void)
 	 * cpu_scale because all CPUs have the same capacity. Otherwise, we
 	 * compute a middle_capacity factor that will ensure that the capacity
 	 * of an 'average' CPU of the system will be as close as possible to
-	 * SCHED_POWER_SCALE, which is the default value, but with the
+	 * SCHED_CAPACITY_SCALE, which is the default value, but with the
 	 * constraint explained near table_efficiency[].
 	 */
 	if (min_capacity == max_capacity)
 		return;
 	else if (4 * max_capacity < (3 * (max_capacity + min_capacity)))
 		middle_capacity = (min_capacity + max_capacity)
-				>> (SCHED_POWER_SHIFT+1);
+				>> (SCHED_CAPACITY_SHIFT+1);
 	else
 		middle_capacity = ((max_capacity / 3)
-				>> (SCHED_POWER_SHIFT-1)) + 1;
+				>> (SCHED_CAPACITY_SHIFT-1)) + 1;
 }
 
 /*
@@ -357,15 +357,15 @@ static void __init parse_dt_cpu_power(void)
  * boot. The update of all CPUs is in O(n^2) for heteregeneous system but the
  * function returns directly for SMP system.
  */
-static void update_cpu_power(unsigned int cpu)
+static void update_cpu_capacity(unsigned int cpu)
 {
 	if (!cpu_capacity(cpu))
 		return;
 
-	set_power_scale(cpu, cpu_capacity(cpu) / middle_capacity);
+	set_capacity_scale(cpu, cpu_capacity(cpu) / middle_capacity);
 
-	pr_info("CPU%u: update cpu_power %lu\n",
-		cpu, arch_scale_freq_power(NULL, cpu));
+	pr_info("CPU%u: update cpu_capacity %lu\n",
+		cpu, arch_scale_freq_capacity(NULL, cpu));
 }
 
 /*
@@ -577,7 +577,7 @@ void store_cpu_topology(unsigned int cpuid)
 	}
 
 	update_siblings_masks(cpuid);
-	update_cpu_power(cpuid);
+	update_cpu_capacity(cpuid);
 
 	pr_info("CPU%u: thread %d, cpu %d, cluster %d, mpidr %x\n",
 		cpuid, cpu_topology[cpuid].thread_id,
@@ -608,7 +608,7 @@ static void __init reset_cpu_power(void)
 	unsigned int cpu;
 
 	for_each_possible_cpu(cpu)
-		set_power_scale(cpu, SCHED_POWER_SCALE);
+		set_capacity_scale(cpu, SCHED_CAPACITY_SCALE);
 }
 
 /*
@@ -707,7 +707,7 @@ SGE(big_cluster_sge,    big_cluster_cap,    big_cluster_idle);
 /* A cpu with capacity_orig below the maximum is a LITTLE core */
 static inline bool eas_cpu_is_little(int cpu)
 {
-	return arch_scale_cpu_capacity(cpu) < SCHED_POWER_SCALE;
+	return arch_scale_cpu_capacity(cpu) < SCHED_CAPACITY_SCALE;
 }
 
 const struct sched_group_energy * const arch_core_energy(int cpu)
@@ -734,9 +734,9 @@ static void __init parse_dt_sched_capacity(void)
 			continue;
 
 		if (!of_property_read_u32(cn, "sched-capacity", &cap)) {
-			if (cap == 0 || cap > SCHED_POWER_SCALE) {
+			if (cap == 0 || cap > SCHED_CAPACITY_SCALE) {
 				pr_warn("CPU%d: bad sched-capacity %u, using %lu\n",
-					cpu, cap, (unsigned long)SCHED_POWER_SCALE);
+					cpu, cap, (unsigned long)SCHED_CAPACITY_SCALE);
 				continue;
 			}
 			per_cpu(cpu_capacity_orig, cpu) = cap;
