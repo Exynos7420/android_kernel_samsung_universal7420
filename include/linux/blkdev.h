@@ -105,7 +105,6 @@ struct request {
 	struct list_head queuelist;
 	union {
 		call_single_data_t csd;
-		struct work_struct requeue_work;
 		unsigned long fifo_time;
 	};
 
@@ -471,6 +470,10 @@ struct request_queue {
 	struct request		*flush_rq;
 	spinlock_t		mq_flush_lock;
 	unsigned long flush_ios;
+
+	struct list_head	requeue_list;
+	spinlock_t		requeue_lock;
+	struct work_struct	requeue_work;
 
 	struct mutex		sysfs_lock;
 
