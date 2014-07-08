@@ -962,6 +962,14 @@ struct cgroup_subsys io_cgrp_subsys = {
 	.can_attach = blkcg_can_attach,
 	.legacy_cftypes = blkcg_files,
 	.legacy_name = "blkio",
+#ifdef CONFIG_MEMCG
+	/*
+	 * This ensures that, if available, memcg is automatically enabled
+	 * together on the default hierarchy so that the owner cgroup can
+	 * be retrieved from writeback pages.
+	 */
+	.depends_on = 1 << memory_cgrp_id,
+#endif
 };
 EXPORT_SYMBOL_GPL(io_cgrp_subsys);
 
