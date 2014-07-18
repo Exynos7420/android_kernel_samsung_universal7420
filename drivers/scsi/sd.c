@@ -896,7 +896,7 @@ static int sd_setup_flush_cmnd(struct scsi_cmnd *cmd)
 	if (cmd->device->host->by_ufs)
 		rq->timeout = SD_UFS_TIMEOUT;
 	else
-		rq->timeout *= SD_FLUSH_TIMEOUT_MULTIPLIER;
+		rq->timeout = rq->q->rq_timeout * SD_FLUSH_TIMEOUT_MULTIPLIER;
 	return BLKPREP_OK;
 }
 
