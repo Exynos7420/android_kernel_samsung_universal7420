@@ -60,7 +60,7 @@ static void set_capacity_scale(unsigned int cpu, unsigned long capacity)
  */
 static DEFINE_PER_CPU(unsigned long, cpu_capacity_orig) = SCHED_CAPACITY_SCALE;
 
-unsigned long arch_scale_cpu_capacity(int cpu)
+unsigned long arch_eas_cpu_capacity(int cpu)
 {
 	return per_cpu(cpu_capacity_orig, cpu);
 }
@@ -707,7 +707,7 @@ SGE(big_cluster_sge,    big_cluster_cap,    big_cluster_idle);
 /* A cpu with capacity_orig below the maximum is a LITTLE core */
 static inline bool eas_cpu_is_little(int cpu)
 {
-	return arch_scale_cpu_capacity(cpu) < SCHED_CAPACITY_SCALE;
+	return arch_eas_cpu_capacity(cpu) < SCHED_CAPACITY_SCALE;
 }
 
 const struct sched_group_energy * const arch_core_energy(int cpu)
@@ -745,7 +745,7 @@ static void __init parse_dt_sched_capacity(void)
 
 	for_each_possible_cpu(cpu)
 		pr_info("CPU%d: capacity_orig %lu\n", cpu,
-			arch_scale_cpu_capacity(cpu));
+			arch_eas_cpu_capacity(cpu));
 }
 
 void __init init_cpu_topology(void)
