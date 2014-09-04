@@ -6,12 +6,26 @@
 #include <linux/tick.h>
 #include <linux/mm.h>
 #include <linux/stackprotector.h>
+#include <linux/cpuidle.h>
 
 #include <asm/tlb.h>
 
 #include <trace/events/power.h>
 
 #include "../sched/sched.h"
+
+/**
+ * sched_idle_set_state - Record idle state for the current CPU.
+ * @idle_state: State to record.
+ *
+ * The cpuidle state is chosen and entered in cpuidle_idle_call()
+ * (drivers/cpuidle) here, not in the generic idle loop: it records the
+ * state through this wrapper (mainline form of faad38492814).
+ */
+void sched_idle_set_state(struct cpuidle_state *idle_state)
+{
+	idle_set_state(this_rq(), idle_state);
+}
 
 static int __read_mostly cpu_idle_force_poll;
 
