@@ -535,8 +535,10 @@ int sg_scsi_ioctl(struct request_queue *q, struct gendisk *disk, fmode_t mode,
 	
 error:
 	blk_put_request(rq);
+
 error_free_buffer:
 	kfree(buffer);
+
 	return err;
 }
 EXPORT_SYMBOL_GPL(sg_scsi_ioctl);
