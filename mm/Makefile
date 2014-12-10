@@ -21,7 +21,7 @@ obj-y			:= filemap.o mempool.o oom_kill.o fadvise.o \
 			   util.o mmzone.o vmstat.o backing-dev.o \
 			   mm_init.o mmu_context.o percpu.o slab_common.o \
 			   compaction.o balloon_compaction.o vmacache.o \
-			   interval_tree.o list_lru.o iov_iter.o $(mmu-y) showmem_extra.o
+			   interval_tree.o list_lru.o $(mmu-y) showmem_extra.o
 
 obj-$(CONFIG_WORKINGSET_GHOST) += workingset_ghost.o
 
