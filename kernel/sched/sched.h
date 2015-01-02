@@ -1423,11 +1423,6 @@ extern unsigned long sched_task_util(struct task_struct *p);
 #define SCHED_CAPACITY_SHIFT	SCHED_POWER_SHIFT
 #define SCHED_CAPACITY_SCALE	SCHED_POWER_SCALE
 
-static inline unsigned long cpu_util(int cpu)
-{
-	return sched_cpu_util(cpu);
-}
-
 static inline unsigned long task_util(struct task_struct *p)
 {
 	return sched_task_util(p);
