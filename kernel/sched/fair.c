@@ -3480,6 +3480,11 @@ static inline unsigned long effective_load(struct task_group *tg, int cpu,
 
 #endif
 
+static inline bool energy_aware(void)
+{
+	return sched_feat(ENERGY_AWARE);
+}
+
 static int wake_affine(struct sched_domain *sd, struct task_struct *p, int sync)
 {
 	s64 this_load, load;
