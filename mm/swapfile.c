@@ -2460,7 +2460,7 @@ SYSCALL_DEFINE2(swapon, const char __user *, specialfile, int, swap_flags)
 		goto bad_swap;
 	}
 
-	if (bdi_cap_stable_pages_required(inode->i_mapping->backing_dev_info))
+	if (bdi_cap_stable_pages_required(inode_to_bdi(inode)))
 		p->flags |= SWP_STABLE_WRITES;
 
 	if (p->bdev && blk_queue_nonrot(bdev_get_queue(p->bdev))) {

@@ -38,7 +38,7 @@ static ssize_t sdcardfs_read(struct file *file, char __user *buf,
 #ifdef CONFIG_SDCARD_FS_FADV_NOACTIVE
 	if (file->f_mode & FMODE_NOACTIVE) {
 		if (!(lower_file->f_mode & FMODE_NOACTIVE)) {
-			bdi = lower_file->f_mapping->backing_dev_info;
+			bdi = inode_to_bdi(lower_file->f_mapping->host);
 			lower_file->f_ra.ra_pages = bdi->ra_pages * 2;
 			spin_lock(&lower_file->f_lock);
 			lower_file->f_mode |= FMODE_NOACTIVE;
