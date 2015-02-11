@@ -21,6 +21,7 @@
 #ifdef CONFIG_USE_GENERIC_SMP_HELPERS
 enum {
 	CSD_FLAG_LOCK		= 0x01,
+	CSD_FLAG_SYNCHRONOUS	= 0x02,
 };
 
 struct call_function_data {
@@ -126,7 +127,7 @@ static void csd_lock(call_single_data_t *csd)
 	 * to ->flags with any subsequent assignments to other
 	 * fields of the specified call_single_data_t structure:
 	 */
-	smp_mb();
+	smp_wmb();
 }
 
 static void csd_unlock(call_single_data_t *csd)
@@ -136,9 +137,7 @@ static void csd_unlock(call_single_data_t *csd)
 	/*
 	 * ensure we're all done before releasing data:
 	 */
-	smp_mb();
-
-	csd->flags &= ~CSD_FLAG_LOCK;
+	smp_store_release(&csd->flags, 0);
 }
 
 static DEFINE_PER_CPU_SHARED_ALIGNED(call_single_data_t, csd_data);
@@ -149,13 +148,16 @@ static DEFINE_PER_CPU_SHARED_ALIGNED(call_single_data_t, csd_data);
  * ->func, ->info, and ->flags set.
  */
 static int generic_exec_single(int cpu, call_single_data_t *csd,
-			       smp_call_func_t func, void *info, int wait)
+			       smp_call_func_t func, void *info)
 {
-	call_single_data_t csd_stack = { .flags = 0 };
-	unsigned long flags;
-
-
 	if (cpu == smp_processor_id()) {
+		unsigned long flags;
+
+		/*
+		 * We can unlock early even for the synchronous on-stack case,
+		 * since we're doing this from the same CPU..
+		 */
+		csd_unlock(csd);
 		local_irq_save(flags);
 		trace_smp_call_func_entry(func);
 		func(info);
@@ -167,15 +169,6 @@ static int generic_exec_single(int cpu, call_single_data_t *csd,
 
 	if ((unsigned)cpu >= nr_cpu_ids || !cpu_online(cpu))
 		return -ENXIO;
-
-
-	if (!csd) {
-		csd = &csd_stack;
-		if (!wait)
-			csd = &__get_cpu_var(csd_data);
-	}
-
-	csd_lock(csd);
 
 	csd->func = func;
 	csd->info = info;
@@ -195,9 +188,6 @@ static int generic_exec_single(int cpu, call_single_data_t *csd,
 		trace_smp_call_func_send(csd->func, cpu);
 		arch_send_call_function_single_ipi(cpu);
 	}
-
-	if (wait)
-		csd_lock_wait(csd);
 
 	return 0;
 }
@@ -264,23 +254,21 @@ static void flush_smp_call_function_queue(bool warn_cpu_offline)
 	}
 
 	llist_for_each_entry_safe(csd, csd_next, entry, llist) {
-		unsigned int csd_flags;
+		smp_call_func_t func = csd->func;
+		void *info = csd->info;
 
-		/*
-		 * 'csd' can be invalid after this call if flags == 0
-		 * (when called through generic_exec_single()),
-		 * so save them away before making the call:
-		 */
-		csd_flags = csd->flags;
-		trace_smp_call_func_entry(csd->func);
-		csd->func(csd->info);
-		trace_smp_call_func_exit(csd->func);
-
-		/*
-		 * Unlocked CSDs are valid through generic_exec_single():
-		 */
-		if (csd_flags & CSD_FLAG_LOCK)
+		/* Do we wait until *after* callback? */
+		if (csd->flags & CSD_FLAG_SYNCHRONOUS) {
+			trace_smp_call_func_entry(func);
+			func(info);
+			trace_smp_call_func_exit(func);
 			csd_unlock(csd);
+		} else {
+			csd_unlock(csd);
+			trace_smp_call_func_entry(func);
+			func(info);
+			trace_smp_call_func_exit(func);
+		}
 	}
 }
 
@@ -295,6 +283,8 @@ static void flush_smp_call_function_queue(bool warn_cpu_offline)
 int smp_call_function_single(int cpu, smp_call_func_t func, void *info,
 			     int wait)
 {
+	call_single_data_t *csd;
+	call_single_data_t csd_stack = { .flags = CSD_FLAG_LOCK | CSD_FLAG_SYNCHRONOUS };
 	int this_cpu;
 	int err;
 
@@ -314,7 +304,16 @@ int smp_call_function_single(int cpu, smp_call_func_t func, void *info,
 	WARN_ON_ONCE(cpu_online(this_cpu) && irqs_disabled()
 		     && !oops_in_progress);
 
-	err = generic_exec_single(cpu, NULL, func, info, wait);
+	csd = &csd_stack;
+	if (!wait) {
+		csd = this_cpu_ptr(&csd_data);
+		csd_lock(csd);
+	}
+
+	err = generic_exec_single(cpu, csd, func, info);
+
+	if (wait)
+		csd_lock_wait(csd);
 
 	put_cpu();
 
@@ -343,7 +342,15 @@ int smp_call_function_single_async(int cpu, call_single_data_t *csd)
 	int err = 0;
 
 	preempt_disable();
-	err = generic_exec_single(cpu, csd, csd->func, csd->info, 0);
+
+	/* We could deadlock if we have to wait here with interrupts disabled! */
+	if (WARN_ON_ONCE(csd->flags & CSD_FLAG_LOCK))
+		csd_lock_wait(csd);
+
+	csd->flags = CSD_FLAG_LOCK;
+	smp_wmb();
+
+	err = generic_exec_single(cpu, csd, csd->func, csd->info);
 	preempt_enable();
 
 	return err;
@@ -464,6 +471,8 @@ void smp_call_function_many(const struct cpumask *mask,
 		call_single_data_t *csd = per_cpu_ptr(cfd->csd, cpu);
 
 		csd_lock(csd);
+		if (wait)
+			csd->flags |= CSD_FLAG_SYNCHRONOUS;
 		csd->func = func;
 		csd->info = info;
 		llist_add(&csd->llist, &per_cpu(call_single_queue, cpu));
