@@ -1417,12 +1417,7 @@ static int dm_request_based(struct mapped_device *md)
 
 static void dm_request(struct request_queue *q, struct bio *bio)
 {
-	struct mapped_device *md = q->queuedata;
-
-	if (dm_request_based(md))
-		blk_queue_bio(q, bio);
-	else
-		_dm_request(q, bio);
+	_dm_request(q, bio);
 }
 
 void dm_dispatch_request(struct request *rq)
