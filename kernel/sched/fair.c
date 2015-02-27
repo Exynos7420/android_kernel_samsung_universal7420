@@ -658,6 +658,7 @@ static u64 sched_vslice(struct cfs_rq *cfs_rq, struct sched_entity *se)
 
 #ifdef CONFIG_SMP
 static inline void __update_task_entity_contrib(struct sched_entity *se);
+static inline void __update_task_entity_utilization(struct sched_entity *se);
 
 /* Give new task start runnable values to heavy its load in infant time */
 void init_task_runnable_average(struct task_struct *p)
@@ -665,9 +666,10 @@ void init_task_runnable_average(struct task_struct *p)
 	u32 slice;
 
 	slice = sched_slice(task_cfs_rq(p), &p->se) >> 10;
-	p->se.avg.runnable_avg_sum = slice;
-	p->se.avg.runnable_avg_period = slice;
+	p->se.avg.runnable_avg_sum = p->se.avg.running_avg_sum = slice;
+	p->se.avg.avg_period = slice;
 	__update_task_entity_contrib(&p->se);
+	__update_task_entity_utilization(&p->se);
 }
 #else
 void init_task_runnable_average(struct task_struct *p)
@@ -1298,10 +1300,11 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		if (runnable)
 			sa->runnable_avg_sum += delta_w;
 		if (running) {
+			sa->running_avg_sum += delta_w;
 			sa->usage_avg_sum += delta_w;
 			sa->util_avg_sum += __util_cpu_scale(delta_w, cpu_scale);
 		}
-		sa->runnable_avg_period += delta_w;
+		sa->avg_period += delta_w;
 
 		delta -= delta_w;
 
@@ -1311,7 +1314,9 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		/* decay the load we have accumulated so far */
 		sa->runnable_avg_sum = decay_load(sa->runnable_avg_sum,
 						  periods + 1);
-		sa->runnable_avg_period = decay_load(sa->runnable_avg_period,
+		sa->running_avg_sum = decay_load(sa->running_avg_sum,
+						  periods + 1);
+		sa->avg_period = decay_load(sa->avg_period,
 						     periods + 1);
 		sa->usage_avg_sum = decay_load(sa->usage_avg_sum, periods + 1);
 		sa->util_avg_sum = decay_load(sa->util_avg_sum, periods + 1);
@@ -1325,10 +1330,11 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		if (runnable)
 			sa->runnable_avg_sum += runnable_contrib;
 		if (running) {
+			sa->running_avg_sum += runnable_contrib;
 			sa->usage_avg_sum += runnable_contrib;
 			sa->util_avg_sum += __util_cpu_scale(runnable_contrib, cpu_scale);
 		}
-		sa->runnable_avg_period += runnable_contrib;
+		sa->avg_period += runnable_contrib;
 
 		sa->remainder = delta;
 	} else {
@@ -1340,10 +1346,11 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 	if (runnable)
 		sa->runnable_avg_sum += delta;
 	if (running) {
+		sa->running_avg_sum += delta;
 		sa->usage_avg_sum += delta;
 		sa->util_avg_sum += __util_cpu_scale(delta, cpu_scale);
 	}
-	sa->runnable_avg_period += delta;
+	sa->avg_period += delta;
 
 	return decayed;
 }
@@ -1372,7 +1379,7 @@ unsigned long sched_cpu_util(int cpu)
 	unsigned long util;
 
 	util = ((u64)sa->util_avg_sum << SCHED_POWER_SHIFT) /
-	       (sa->runnable_avg_period + 1);
+	       (sa->avg_period + 1);
 	return min(util, arch_scale_cpu_capacity(cpu));
 }
 
@@ -1403,6 +1410,8 @@ static inline u64 __synchronize_entity_decay(struct sched_entity *se)
 
 	se->avg.load_avg_contrib = decay_load(se->avg.load_avg_contrib, decays);
 	se->avg.util_avg_contrib = decay_load(se->avg.util_avg_contrib, decays);
+	se->avg.utilization_avg_contrib =
+		decay_load(se->avg.utilization_avg_contrib, decays);
 
 	return decays;
 }
@@ -1438,11 +1447,11 @@ static inline void __update_tg_runnable_avg(struct sched_avg *sa,
 
 	/* The fraction of a cpu used by this cfs_rq */
 	contrib = div_u64((u64)sa->runnable_avg_sum << NICE_0_SHIFT,
-			  sa->runnable_avg_period + 1);
+			  sa->avg_period + 1);
 	contrib -= cfs_rq->tg_runnable_contrib;
 
 	usage_contrib = div_u64(sa->usage_avg_sum << NICE_0_SHIFT,
-			        sa->runnable_avg_period + 1);
+			        sa->avg_period + 1);
 	usage_contrib -= cfs_rq->tg_usage_contrib;
 
 	/*
@@ -1525,15 +1534,15 @@ static inline void __update_task_entity_contrib(struct sched_entity *se)
 
 	/* avoid overflowing a 32-bit type w/ SCHED_LOAD_SCALE */
 	contrib = se->avg.runnable_avg_sum * scale_load_down(se->load.weight);
-	contrib /= (se->avg.runnable_avg_period + 1);
+	contrib /= (se->avg.avg_period + 1);
 	se->avg.load_avg_contrib = scale_load(contrib);
 	trace_sched_task_load_contrib(task_of(se), se->avg.load_avg_contrib);
 	contrib = se->avg.runnable_avg_sum * scale_load_down(NICE_0_LOAD);
-	contrib /= (se->avg.runnable_avg_period + 1);
+	contrib /= (se->avg.avg_period + 1);
 	se->avg.load_avg_ratio = scale_load(contrib);
 	/* utilization: capacity/frequency-invariant running fraction, 0..1024 */
 	se->avg.util_avg_contrib = ((u64)se->avg.util_avg_sum << SCHED_POWER_SHIFT) /
-				   (se->avg.runnable_avg_period + 1);
+				   (se->avg.avg_period + 1);
 	if (se->avg.util_avg_contrib > SCHED_POWER_SCALE)
 		se->avg.util_avg_contrib = SCHED_POWER_SCALE;
 	trace_sched_task_runnable_ratio(task_of(se), se->avg.load_avg_ratio);
@@ -1557,6 +1566,27 @@ static long __update_entity_load_avg_contrib(struct sched_entity *se, long *rati
 	return se->avg.load_avg_contrib - old_contrib;
 }
 
+
+static inline void __update_task_entity_utilization(struct sched_entity *se)
+{
+	u32 contrib;
+
+	/* avoid overflowing a 32-bit type w/ SCHED_LOAD_SCALE */
+	contrib = se->avg.running_avg_sum * scale_load_down(SCHED_LOAD_SCALE);
+	contrib /= (se->avg.avg_period + 1);
+	se->avg.utilization_avg_contrib = scale_load(contrib);
+}
+
+static long __update_entity_utilization_avg_contrib(struct sched_entity *se)
+{
+	long old_contrib = se->avg.utilization_avg_contrib;
+
+	if (entity_is_task(se))
+		__update_task_entity_utilization(se);
+
+	return se->avg.utilization_avg_contrib - old_contrib;
+}
+
 static inline void subtract_blocked_load_contrib(struct cfs_rq *cfs_rq,
 						 long load_contrib)
 {
@@ -1573,7 +1603,7 @@ static inline void update_entity_load_avg(struct sched_entity *se,
 					  int update_cfs_rq)
 {
 	struct cfs_rq *cfs_rq = cfs_rq_of(se);
-	long contrib_delta, ratio_delta;
+	long contrib_delta, ratio_delta, utilization_delta;
 	u64 now;
 	int cpu = -1;   /* not used in normal case */
 
@@ -1591,6 +1621,7 @@ static inline void update_entity_load_avg(struct sched_entity *se,
 		return;
 
 	contrib_delta = __update_entity_load_avg_contrib(se, &ratio_delta);
+	utilization_delta = __update_entity_utilization_avg_contrib(se);
 
 	hp_event_update_entity_load(se);
 
@@ -1600,6 +1631,7 @@ static inline void update_entity_load_avg(struct sched_entity *se,
 	if (se->on_rq) {
 		cfs_rq->runnable_load_avg += contrib_delta;
 		rq_of(cfs_rq)->avg.load_avg_ratio += ratio_delta;
+		cfs_rq->utilization_load_avg += utilization_delta;
 	} else {
 		subtract_blocked_load_contrib(cfs_rq, -contrib_delta);
 	}
@@ -1678,6 +1710,7 @@ static inline void enqueue_entity_load_avg(struct cfs_rq *cfs_rq,
 
 	cfs_rq->runnable_load_avg += se->avg.load_avg_contrib;
 	rq_of(cfs_rq)->avg.load_avg_ratio += se->avg.load_avg_ratio;
+	cfs_rq->utilization_load_avg += se->avg.utilization_avg_contrib;
 
 	/* we force update consideration on load-balancer moves */
 	update_cfs_rq_blocked_load(cfs_rq, !wakeup);
@@ -1698,6 +1731,7 @@ static inline void dequeue_entity_load_avg(struct cfs_rq *cfs_rq,
 
 	cfs_rq->runnable_load_avg -= se->avg.load_avg_contrib;
 	rq_of(cfs_rq)->avg.load_avg_ratio -= se->avg.load_avg_ratio;
+	cfs_rq->utilization_load_avg -= se->avg.utilization_avg_contrib;
 
 	if (sleep) {
 		cfs_rq->blocked_load_avg += se->avg.load_avg_contrib;

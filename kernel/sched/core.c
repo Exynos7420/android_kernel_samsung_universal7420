@@ -1766,8 +1766,10 @@ static void __sched_fork(struct task_struct *p)
 
 #ifdef CONFIG_SMP
 	p->se.avg.remainder = 0;
-	p->se.avg.runnable_avg_period = 0;
+	p->se.avg.avg_period = 0;
 	p->se.avg.runnable_avg_sum = 0;
+	p->se.avg.running_avg_sum = 0;
+	p->se.avg.utilization_avg_contrib = 0;
 	p->se.avg.util_avg_sum = 0;
 	p->se.avg.util_avg_contrib = 0;
 #endif
