@@ -614,6 +614,7 @@ struct rq {
 	struct sched_domain *sd;
 
 	unsigned long cpu_capacity;
+	unsigned long cpu_capacity_orig;
 
 	unsigned char idle_balance;
 	/* For active balancing */
@@ -1745,9 +1746,10 @@ static inline unsigned long task_util(struct task_struct *p)
 	return sched_task_util(p);
 }
 
+/* mainline's (ca6d75e6908e); here because core.c (sched_freq_tick) uses it */
 static inline unsigned long capacity_orig_of(int cpu)
 {
-	return sched_capacity_orig(cpu);
+	return cpu_rq(cpu)->cpu_capacity_orig;
 }
 
 static inline unsigned long capacity_curr_of(int cpu)

@@ -199,7 +199,7 @@ static void sugov_get_util(unsigned long *util, unsigned long *max, u64 time)
 	unsigned long max_cap, rt;
 	s64 delta;
 
-	max_cap = arch_eas_cpu_capacity(cpu);
+	max_cap = capacity_orig_of(cpu);
 
 	sched_avg_update(rq);
 	delta = time - rq->age_stamp;

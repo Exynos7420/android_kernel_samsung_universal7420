@@ -1041,8 +1041,6 @@ struct load_weight {
 	u32 inv_weight;
 };
 
-extern unsigned long arch_eas_cpu_capacity(int cpu);
-
 struct sched_avg {
 	u64 last_runnable_update;
 	s64 decay_count;

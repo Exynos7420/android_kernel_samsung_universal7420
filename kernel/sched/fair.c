@@ -1375,20 +1375,21 @@ static __always_inline int __update_entity_runnable_avg(u64 now, int cpu,
 }
 
 /*
- * EAS stage 1 accessors. Read-only: nothing in the scheduler consumes these
- * yet, so they cannot change HMP behaviour.
+ * EAS stage 1 accessors (also printed by /proc/sched_debug).
  */
 unsigned long sched_capacity_orig(int cpu)
 {
-	return arch_eas_cpu_capacity(cpu);
+	return capacity_orig_of(cpu);
 }
 
-/* Capacity at the CPU's current frequency (orig scaled by cur/max freq). */
+/*
+ * Capacity at the CPU's current frequency. There is no frequency-invariance
+ * source here (arch_scale_freq_capacity() is the 1024 default), so this is
+ * capacity_orig.
+ */
 unsigned long sched_capacity_curr(int cpu)
 {
-	unsigned long cap = arch_eas_cpu_capacity(cpu);
-
-	return cap;
+	return capacity_orig_of(cpu);
 }
 
 /* CPU utilization on a 0..capacity_orig scale, from the runqueue's own average. */
@@ -1399,7 +1400,7 @@ unsigned long sched_cpu_util(int cpu)
 
 	util = ((u64)sa->util_avg_sum << SCHED_CAPACITY_SHIFT) /
 	       (sa->avg_period + 1);
-	return min(util, arch_eas_cpu_capacity(cpu));
+	return min(util, capacity_orig_of(cpu));
 }
 
 static inline unsigned long boosted_cpu_util(int cpu);
@@ -3862,21 +3863,9 @@ energy_diff(struct energy_env *eenv)
 /* ~20% headroom: a cpu is over-utilized above ~80% of its capacity */
 unsigned int capacity_margin = 1280; /* ~20% margin */
 
-/*
- * Capacity available to CFS: capacity_orig reduced by RT pressure (capacity_of,
- * formerly power_of). rq->cpu_capacity is built on arch_scale_cpu_capacity(sd,
- * cpu) (arm64: cpu_scale, efficiency based), not on the EAS
- * arch_eas_cpu_capacity(), so this is not the same quantity as mainline
- * capacity_of() until those hooks are unified.
- */
-static inline unsigned long eas_capacity_of(int cpu)
-{
-	return (capacity_orig_of(cpu) * capacity_of(cpu)) >> SCHED_CAPACITY_SHIFT;
-}
-
 static inline bool cpu_overutilized(int cpu)
 {
-	return (eas_capacity_of(cpu) * SCHED_CAPACITY_SCALE) <
+	return (capacity_of(cpu) * SCHED_CAPACITY_SCALE) <
 	       (cpu_util(cpu) * capacity_margin);
 }
 
@@ -3897,7 +3886,7 @@ static inline bool __task_fits(struct task_struct *p, int cpu, int util)
 {
 	util += boosted_task_util(p);
 
-	return (eas_capacity_of(cpu) * SCHED_CAPACITY_SCALE) >
+	return (capacity_of(cpu) * SCHED_CAPACITY_SCALE) >
 	       (util * capacity_margin);
 }
 
@@ -4422,10 +4411,10 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 		 * Ideally we should query the energy model for the right
 		 * answer but it easily ends up in an exhaustive search.
 		 */
-		if (eas_capacity_of(max_cap_cpu) < target_max_cap &&
+		if (capacity_of(max_cap_cpu) < target_max_cap &&
 		    task_fits_max(p, max_cap_cpu)) {
 			sg_target = sg;
-			target_max_cap = eas_capacity_of(max_cap_cpu);
+			target_max_cap = capacity_of(max_cap_cpu);
 		}
 	} while (sg = sg->next, sg != sd->groups);
 
@@ -5690,20 +5679,6 @@ unsigned long __weak arch_scale_freq_capacity(struct sched_domain *sd, int cpu)
 	return default_scale_capacity(sd, cpu);
 }
 
-/*
- * EAS stage 1: absolute compute capacity of a CPU, normalised so that the most
- * capable CPU in the system reports SCHED_CAPACITY_SCALE (1024). This is kept
- * separate from cpu_capacity/arch_scale_freq_capacity() on purpose: that value feeds
- * the CFS load balancer, and changing it would alter existing HMP behaviour.
- * Architectures override this; the default treats all CPUs as equal.
- * (Was the one-argument arch_scale_cpu_capacity(); renamed when mainline's
- * arch_scale_cpu_capacity(sd, cpu) arrived, which feeds capacity_orig.)
- */
-unsigned long __weak arch_eas_cpu_capacity(int cpu)
-{
-	return SCHED_CAPACITY_SCALE;
-}
-
 static unsigned long default_scale_cpu_capacity(struct sched_domain *sd, int cpu)
 {
 	if ((sd->flags & SD_SHARE_CPUCAPACITY) && (sd->span_weight > 1))
@@ -5756,6 +5731,7 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 
 	capacity >>= SCHED_CAPACITY_SHIFT;
 
+	cpu_rq(cpu)->cpu_capacity_orig = capacity;
 	sdg->sgc->capacity_orig = capacity;
 
 	capacity *= scale_rt_capacity(cpu);
@@ -5810,7 +5786,7 @@ void update_group_capacity(struct sched_domain *sd, int cpu)
 			 * Runtime updates will correct capacity_orig.
 			 */
 			if (unlikely(!rq->sd)) {
-				capacity_orig += capacity_of(cpu);
+				capacity_orig += capacity_orig_of(cpu);
 				capacity += capacity_of(cpu);
 				continue;
 			}

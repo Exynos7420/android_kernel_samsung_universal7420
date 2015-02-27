@@ -36,6 +36,12 @@
  * during the load balance except for idle cores. One idle core is selected
  * to run the rebalance_domains for all idle cores and the cpu_capacity can be
  * updated during this sequence.
+ *
+ * cpu_scale is the CPU's original capacity (arch_scale_cpu_capacity(), i.e.
+ * rq->cpu_capacity_orig), normalised so the most capable CPU is
+ * SCHED_CAPACITY_SCALE. It comes from the optional "sched-capacity" DT property
+ * of the cpu node (Exynos 7420: A53 385, A57 1024); without it, from the
+ * efficiency table and clock-frequency below, else SCHED_CAPACITY_SCALE.
  */
 static DEFINE_PER_CPU(unsigned long, cpu_scale);
 
@@ -47,22 +53,6 @@ unsigned long arch_scale_cpu_capacity(struct sched_domain *sd, int cpu)
 static void set_capacity_scale(unsigned int cpu, unsigned long capacity)
 {
 	per_cpu(cpu_scale, cpu) = capacity;
-}
-
-/*
- * Absolute CPU compute capacity (EAS stage 1). Normalised so the most capable
- * CPU is SCHED_CAPACITY_SCALE (1024). Read from the optional "sched-capacity"
- * DT property of each cpu node; CPUs without it default to 1024.
- *
- * Intentionally separate from cpu_scale above (the cpu_capacity hook used by
- * the CFS load balancer): changing cpu_capacity would change load-balancer behaviour
- * on the existing HMP scheduler, which this stage must not do.
- */
-static DEFINE_PER_CPU(unsigned long, cpu_capacity_orig) = SCHED_CAPACITY_SCALE;
-
-unsigned long arch_eas_cpu_capacity(int cpu)
-{
-	return per_cpu(cpu_capacity_orig, cpu);
 }
 
 static int __init get_cpu_for_node(struct device_node *node)
@@ -707,7 +697,7 @@ SGE(big_cluster_sge,    big_cluster_cap,    big_cluster_idle);
 /* A cpu with capacity_orig below the maximum is a LITTLE core */
 static inline bool eas_cpu_is_little(int cpu)
 {
-	return arch_eas_cpu_capacity(cpu) < SCHED_CAPACITY_SCALE;
+	return arch_scale_cpu_capacity(NULL, cpu) < SCHED_CAPACITY_SCALE;
 }
 
 const struct sched_group_energy * const arch_core_energy(int cpu)
@@ -739,13 +729,16 @@ static void __init parse_dt_sched_capacity(void)
 					cpu, cap, (unsigned long)SCHED_CAPACITY_SCALE);
 				continue;
 			}
-			per_cpu(cpu_capacity_orig, cpu) = cap;
+			set_capacity_scale(cpu, cap);
+			/* keep update_cpu_capacity() from overriding it */
+			if (__cpu_capacity)
+				cpu_capacity(cpu) = 0;
 		}
 	}
 
 	for_each_possible_cpu(cpu)
 		pr_info("CPU%d: capacity_orig %lu\n", cpu,
-			arch_eas_cpu_capacity(cpu));
+			arch_scale_cpu_capacity(NULL, cpu));
 }
 
 void __init init_cpu_topology(void)
