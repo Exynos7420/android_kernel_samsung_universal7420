@@ -3867,9 +3867,9 @@ unsigned int capacity_margin = 1280; /* ~20% margin */
 /*
  * Capacity available to CFS: capacity_orig reduced by RT pressure (capacity_of,
  * formerly power_of). rq->cpu_capacity is built on arch_scale_cpu_capacity(sd,
- * cpu) (1024 here, no SMT) times arch_scale_freq_capacity() (arm64: cpu_scale),
- * not on the EAS arch_eas_cpu_capacity(), so this is not the same quantity as
- * mainline capacity_of() until those hooks are unified.
+ * cpu) (arm64: cpu_scale, efficiency based), not on the EAS
+ * arch_eas_cpu_capacity(), so this is not the same quantity as mainline
+ * capacity_of() until those hooks are unified.
  */
 static inline unsigned long eas_capacity_of(int cpu)
 {
@@ -5766,13 +5766,6 @@ static void update_cpu_capacity(struct sched_domain *sd, int cpu)
 	capacity >>= SCHED_CAPACITY_SHIFT;
 
 	sdg->sgc->capacity_orig = capacity;
-
-	if (sched_feat(ARCH_CAPACITY))
-		capacity *= arch_scale_freq_capacity(sd, cpu);
-	else
-		capacity *= default_scale_capacity(sd, cpu);
-
-	capacity >>= SCHED_CAPACITY_SHIFT;
 
 	capacity *= scale_rt_capacity(cpu);
 	capacity >>= SCHED_CAPACITY_SHIFT;
