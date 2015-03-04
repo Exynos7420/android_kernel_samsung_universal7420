@@ -1235,8 +1235,10 @@ static u32 __compute_runnable_contrib(u64 n)
 	return contrib + runnable_avg_yN_sum[n];
 }
 
+unsigned long __weak arch_scale_freq_capacity(struct sched_domain *sd, int cpu);
 
-/* We can represent the historical contribution to runnable average as the
+/*
+ * We can represent the historical contribution to runnable average as the
  * coefficients of a geometric series.  To do this we sub-divide our runnable
  * history into segments of approximately 1ms (1024us); label the segment that
  * occurred N-ms ago p_N, with p_0 corresponding to the current period, e.g.
@@ -1263,22 +1265,15 @@ static u32 __compute_runnable_contrib(u64 n)
  *   load_avg = u_0` + y*(u_0 + u_1*y + u_2*y^2 + ... )
  *            = u_0 + u_1*y + u_2*y^2 + ... [re-labeling u_i --> u_{i+1}]
  */
-/* Scale an already time/frequency-scaled quantity by CPU capacity. */
-static inline u32 __util_cpu_scale(u32 v, unsigned long cpu_scale)
-{
-	return (v * cpu_scale) >> SCHED_CAPACITY_SHIFT;
-}
-
-static __always_inline int __update_entity_runnable_avg(u64 now,
+static __always_inline int __update_entity_runnable_avg(u64 now, int cpu,
 							struct sched_avg *sa,
 							int runnable,
-							int running,
-							int cpu)
+							int running)
 {
 	u64 delta, periods;
 	u32 runnable_contrib;
 	int delta_w, decayed = 0;
-	unsigned long cpu_scale = SCHED_CAPACITY_SCALE;
+	unsigned long scale_freq = arch_scale_freq_capacity(NULL, cpu);
 
 	delta = now - sa->last_runnable_update;
 	/*
@@ -1299,11 +1294,6 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		return 0;
 	sa->last_runnable_update = now;
 
-	/* CPU-capacity invariance for the utilization sum (cpu < 0: unknown) */
-	if (cpu >= 0)
-		cpu_scale = arch_eas_cpu_capacity(cpu);
-
-
 	/* delta_w is the amount already accumulated against our next period */
 	delta_w = sa->remainder;
 	if (delta + delta_w >= 1024) {
@@ -1320,9 +1310,12 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		if (runnable)
 			sa->runnable_avg_sum += delta_w;
 		if (running) {
-			sa->running_avg_sum += delta_w;
-			sa->usage_avg_sum += delta_w;
-			sa->util_avg_sum += __util_cpu_scale(delta_w, cpu_scale);
+			sa->running_avg_sum += delta_w * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
+			sa->usage_avg_sum += delta_w * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
+			sa->util_avg_sum += delta_w * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
 		}
 		sa->avg_period += delta_w;
 
@@ -1350,9 +1343,12 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		if (runnable)
 			sa->runnable_avg_sum += runnable_contrib;
 		if (running) {
-			sa->running_avg_sum += runnable_contrib;
-			sa->usage_avg_sum += runnable_contrib;
-			sa->util_avg_sum += __util_cpu_scale(runnable_contrib, cpu_scale);
+			sa->running_avg_sum += runnable_contrib * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
+			sa->usage_avg_sum += runnable_contrib * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
+			sa->util_avg_sum += runnable_contrib * scale_freq
+				>> SCHED_CAPACITY_SHIFT;
 		}
 		sa->avg_period += runnable_contrib;
 
@@ -1366,9 +1362,12 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 	if (runnable)
 		sa->runnable_avg_sum += delta;
 	if (running) {
-		sa->running_avg_sum += delta;
-		sa->usage_avg_sum += delta;
-		sa->util_avg_sum += __util_cpu_scale(delta, cpu_scale);
+		sa->running_avg_sum += delta * scale_freq
+			>> SCHED_CAPACITY_SHIFT;
+		sa->usage_avg_sum += delta * scale_freq
+			>> SCHED_CAPACITY_SHIFT;
+		sa->util_avg_sum += delta * scale_freq
+			>> SCHED_CAPACITY_SHIFT;
 	}
 	sa->avg_period += delta;
 
@@ -1532,9 +1531,8 @@ static inline void __update_group_entity_contrib(struct sched_entity *se)
 
 static inline void update_rq_runnable_avg(struct rq *rq, int runnable)
 {
-	int cpu = -1;	/* not used in normal case */
-	__update_entity_runnable_avg(rq_clock_task(rq), &rq->avg, runnable,
-				     runnable, cpu);
+	__update_entity_runnable_avg(rq_clock_task(rq), cpu_of(rq), &rq->avg,
+			runnable, runnable);
 	__update_tg_runnable_avg(&rq->avg, &rq->cfs);
 	trace_sched_rq_runnable_ratio(cpu_of(rq), rq->avg.load_avg_ratio);
 	trace_sched_rq_runnable_load(cpu_of(rq), rq->cfs.runnable_load_avg);
@@ -1627,8 +1625,8 @@ static inline void update_entity_load_avg(struct sched_entity *se,
 {
 	struct cfs_rq *cfs_rq = cfs_rq_of(se);
 	long contrib_delta, ratio_delta, utilization_delta;
+	int cpu = cpu_of(rq_of(cfs_rq));
 	u64 now;
-	int cpu = -1;   /* not used in normal case */
 
 	/*
 	 * For a group entity we need to use their owned cfs_rq_clock_task() in
@@ -1639,8 +1637,8 @@ static inline void update_entity_load_avg(struct sched_entity *se,
 	else
 		now = cfs_rq_clock_task(group_cfs_rq(se));
 
-	if (!__update_entity_runnable_avg(now, &se->avg, se->on_rq,
-			cfs_rq->curr == se, cpu))
+	if (!__update_entity_runnable_avg(now, cpu, &se->avg, se->on_rq,
+					cfs_rq->curr == se))
 		return;
 
 	contrib_delta = __update_entity_load_avg_contrib(se, &ratio_delta);

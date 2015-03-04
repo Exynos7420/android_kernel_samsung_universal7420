@@ -1070,10 +1070,11 @@ struct sched_avg {
 	unsigned long load_avg_ratio;
 	u32 usage_avg_sum;
 	/*
-	 * EAS stage 1: running-time sum that is both frequency- and
-	 * CPU-capacity-invariant (usage_avg_sum above is only frequency
-	 * invariant and has other users, so it is left untouched), and the
-	 * per-entity utilization derived from it on a 0..1024 scale.
+	 * EAS stage 1: running-time sum and the per-entity utilization derived
+	 * from it on a 0..1024 scale. It is frequency-scaled like
+	 * running_avg_sum (arch_scale_freq_capacity()); CPU-capacity scaling
+	 * was never active (callers passed cpu = -1) and arrives with mainline
+	 * e3279a2e6d69. usage_avg_sum has other (Samsung) users.
 	 */
 	u32 util_avg_sum;
 	unsigned long util_avg_contrib;
