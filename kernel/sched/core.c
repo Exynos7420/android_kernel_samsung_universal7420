@@ -2366,6 +2366,12 @@ unsigned long nr_iowait_cpu(int cpu)
 	return atomic_read(&this->nr_iowait);
 }
 
+unsigned long this_cpu_load(void)
+{
+	struct rq *this = this_rq();
+	return this->cpu_load[0];
+}
+
 #ifdef CONFIG_SMP
 
 /*
@@ -2502,6 +2508,7 @@ void scheduler_tick(void)
 	update_cpu_load_active(rq);
 	sched_freq_tick(cpu);
 	psi_task_tick(rq);
+	calc_global_load_tick(rq);
 	raw_spin_unlock(&rq->lock);
 
 	perf_event_task_tick();
