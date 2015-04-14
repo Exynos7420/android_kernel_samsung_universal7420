@@ -1406,6 +1406,29 @@ static inline void sched_avg_update(struct rq *rq) { }
 
 extern void start_bandwidth_timer(struct hrtimer *period_timer, ktime_t period);
 
+/*
+ * 3.10 hrtimer_start*() raise HRTIMER_SOFTIRQ and wake ksoftirqd when the timer
+ * is already expired, which deadlocks under rq->lock. Mainline lost that softirq
+ * in c6eb3f70d448 ("hrtimer: Get rid of hrtimer softirq"), not in this tree, and
+ * then switched the scheduler to plain hrtimer_start[_expires](). Until then the
+ * scheduler starts its timers without the ksoftirqd wakeup, as 3.10 did.
+ */
+static inline void sched_hrtimer_start(struct hrtimer *timer, ktime_t tim,
+				       const enum hrtimer_mode mode)
+{
+	__hrtimer_start_range_ns(timer, tim, 0, mode, 0);
+}
+
+static inline void sched_hrtimer_start_expires(struct hrtimer *timer,
+					       const enum hrtimer_mode mode)
+{
+	ktime_t soft = hrtimer_get_softexpires(timer);
+	ktime_t hard = hrtimer_get_expires(timer);
+
+	__hrtimer_start_range_ns(timer, soft, ktime_to_ns(ktime_sub(hard, soft)),
+				 mode, 0);
+}
+
 extern struct rq *lock_rq_of(struct task_struct *p, unsigned long *flags);
 extern void unlock_rq_of(struct rq *rq, struct task_struct *p, unsigned long *flags);
 
