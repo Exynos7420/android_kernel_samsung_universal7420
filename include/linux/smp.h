@@ -22,7 +22,7 @@ struct __call_single_data {
 	struct llist_node llist;
 	smp_call_func_t func;
 	void *info;
-	u16 flags;
+	unsigned int flags;
 	/* 3.10 block layer only: blk-softirq completion lists, elevator fifo time */
 	struct list_head list;
 };
