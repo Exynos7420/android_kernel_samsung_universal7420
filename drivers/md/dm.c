@@ -1388,6 +1388,8 @@ static void _dm_request(struct request_queue *q, struct bio *bio)
 
 	down_read(&md->io_lock);
 
+	blk_queue_split(q, &bio, q->bio_split);
+
 	cpu = part_stat_lock();
 	part_stat_inc(cpu, &dm_disk(md)->part0, ios[rw]);
 	part_stat_add(cpu, &dm_disk(md)->part0, sectors[rw], bio_sectors(bio));
