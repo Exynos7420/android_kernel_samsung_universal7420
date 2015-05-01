@@ -38,7 +38,7 @@ static inline void pcibios_penalize_isa_irq(int irq)
 
 #include <linux/types.h>
 #include <linux/slab.h>
-#include <asm/scatterlist.h>
+#include <linux/scatterlist.h>
 #include <linux/string.h>
 #include <asm/io.h>
 
