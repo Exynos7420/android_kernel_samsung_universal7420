@@ -129,7 +129,11 @@ static inline int bio_get_nr_vecs(struct block_device *bdev)
 	return BIO_MAX_PAGES;
 }
 #else /* LINUX_VERSION_CODE < KERNEL_VERSION(4,1,0) */
-	/* EMPTY */
+/* block layer backport: bio_get_nr_vecs() is gone (4.1), though the version stays 3.10 */
+static inline int bio_get_nr_vecs(struct block_device *bdev)
+{
+	return BIO_MAX_PAGES;
+}
 #endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
