@@ -621,8 +621,8 @@ static inline bool blkcg_bio_issue_check(struct request_queue *q,
 
 #else	/* CONFIG_BLK_CGROUP */
 
-struct cgroup;
-struct blkcg;
+struct blkcg {
+};
 
 struct blkg_policy_data {
 };
@@ -643,6 +643,7 @@ task_get_blkcg_css(struct task_struct *task)
 {
 	return NULL;
 }
+#ifdef CONFIG_BLOCK
 
 static inline struct blkcg_gq *blkg_lookup(struct blkcg *blkcg, void *key) { return NULL; }
 static inline int blkcg_init_queue(struct request_queue *q) { return 0; }
@@ -676,5 +677,6 @@ static inline bool blkcg_bio_issue_check(struct request_queue *q,
 #define blk_queue_for_each_rl(rl, q)	\
 	for ((rl) = &(q)->root_rl; (rl); (rl) = NULL)
 
+#endif	/* CONFIG_BLOCK */
 #endif	/* CONFIG_BLK_CGROUP */
 #endif	/* _BLK_CGROUP_H */
