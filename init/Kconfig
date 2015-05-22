@@ -1141,6 +1141,13 @@ config SOCK_CGROUP_DATA
 	bool
 	default n
 
+# Backport: mainline has "default y" here. This tree keeps cgroup writeback
+# off: its 3.10 memcg lacks the 4.x page->mem_cgroup rework it needs.
+config CGROUP_WRITEBACK
+	bool
+	depends on MEMCG && BLK_CGROUP
+	default n
+
 endif # CGROUPS
 
 config CHECKPOINT_RESTORE
