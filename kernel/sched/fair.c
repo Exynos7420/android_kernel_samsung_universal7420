@@ -7059,6 +7059,17 @@ more_balance:
 		 */
 		cur_ld_moved = move_tasks(&env);
 		ld_moved += cur_ld_moved;
+
+		/*
+		 * cpufreq_sched: we don't trigger freq changes from
+		 * {en,de}queue_task_fair() during load balancing, so do it
+		 * here, with the rq locks held. Potentially raise dst_cpu's OPP
+		 * and lower src_cpu's.
+		 */
+		if (cur_ld_moved) {
+			update_capacity_of(env.dst_cpu);
+			update_capacity_of(env.src_cpu);
+		}
 		double_rq_unlock(env.dst_rq, busiest);
 		local_irq_restore(flags);
 
@@ -7331,10 +7342,14 @@ static int active_load_balance_cpu_stop(void *data)
 
 		schedstat_inc(sd, alb_count);
 
-		if (move_one_task(&env))
+		if (move_one_task(&env)) {
 			schedstat_inc(sd, alb_pushed);
-		else
+			/* cpufreq_sched: potentially lower src_cpu's OPP, raise dst's */
+			update_capacity_of(env.src_cpu);
+			update_capacity_of(env.dst_cpu);
+		} else {
 			schedstat_inc(sd, alb_failed);
+		}
 	}
 	rcu_read_unlock();
 	double_unlock_balance(busiest_rq, target_rq);
