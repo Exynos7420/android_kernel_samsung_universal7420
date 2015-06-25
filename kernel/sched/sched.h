@@ -1494,3 +1494,5 @@ static inline void set_dl_cpu_capacity(int cpu, bool request,
 				       unsigned long capacity)
 { }
 #endif
+
+#define capacity_max SCHED_CAPACITY_SCALE
