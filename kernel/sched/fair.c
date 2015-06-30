@@ -3751,7 +3751,7 @@ static int energy_diff(struct energy_env *eenv)
  * built on the Stage 1 signals.
  */
 /* ~20% headroom: a cpu is over-utilized above ~80% of its capacity */
-static unsigned long capacity_margin = 1280;
+unsigned int capacity_margin = 1280; /* ~20% margin */
 
 /* Capacity available to CFS: capacity_orig reduced by RT pressure (power_of) */
 static inline unsigned long capacity_of(int cpu)
