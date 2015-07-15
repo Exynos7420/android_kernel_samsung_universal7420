@@ -1798,20 +1798,8 @@ static void __sched_fork(struct task_struct *p)
 	p->se.prev_sum_exec_runtime	= 0;
 	p->se.nr_migrations		= 0;
 	p->se.vruntime			= 0;
-#ifdef CONFIG_SMP
-	p->se.avg.decay_count		= 0;
-#endif
 	INIT_LIST_HEAD(&p->se.group_node);
 
-#ifdef CONFIG_SMP
-	p->se.avg.remainder = 0;
-	p->se.avg.avg_period = 0;
-	p->se.avg.runnable_avg_sum = 0;
-	p->se.avg.running_avg_sum = 0;
-	p->se.avg.utilization_avg_contrib = 0;
-	p->se.avg.util_avg_sum = 0;
-	p->se.avg.util_avg_contrib = 0;
-#endif
 #ifdef CONFIG_SCHEDSTATS
 	memset(&p->se.statistics, 0, sizeof(p->se.statistics));
 #endif
@@ -2558,8 +2546,8 @@ static ssize_t heavy_task_cpu_show(struct device *dev,
     {
         struct rq *rq = cpu_rq(cpu);
         struct task_struct *p = rq->curr;
-        task_util = (long unsigned int)p->se.avg.load_avg_contrib;
-        cfs_load = (long unsigned int)rq->cfs.runnable_load_avg;
+        task_util = (long unsigned int)p->se.avg.load_avg;
+        cfs_load = (long unsigned int)rq->cfs.avg.load_avg;
         no_task = (long unsigned int)rq->cfs.h_nr_running;
 
         if(task_util > HEAVY_TASK_LOAD_THRESHOLD)
