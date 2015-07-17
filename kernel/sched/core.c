@@ -706,21 +706,48 @@ static inline bool got_nohz_idle_kick(void)
 #endif /* CONFIG_NO_HZ_COMMON */
 
 #ifdef CONFIG_NO_HZ_FULL
-bool sched_can_stop_tick(void)
+bool sched_can_stop_tick(struct rq *rq)
 {
-       struct rq *rq;
+	int fifo_nr_running;
 
-       rq = this_rq();
+	/* Deadline tasks, even if single, need the tick */
+	if (rq->dl.dl_nr_running)
+		return false;
 
 	/*
-	 * More than one running task need preemption.
-	 * nr_running update is assumed to be visible
-	 * after IPI is sent from wakers.
+	 * FIFO realtime policy runs the highest priority task (after DEADLINE).
+	 * Other runnable tasks are of a lower priority. The scheduler tick
+	 * isn't needed.
 	 */
-       if (rq->nr_running > 1)
-               return false;
+	fifo_nr_running = rq->rt.rt_nr_running - rq->rt.rr_nr_running;
+	if (fifo_nr_running)
+		return true;
 
-       return true;
+	/*
+	 * Round-robin realtime tasks time slice with other tasks at the same
+	 * realtime priority.
+	 */
+	if (rq->rt.rr_nr_running) {
+		if (rq->rt.rr_nr_running == 1)
+			return true;
+		else
+			return false;
+	}
+
+	/* Normal multitasking need periodic preemption checks */
+	if (rq->cfs.nr_running > 1)
+		return false;
+
+	return true;
+}
+
+/*
+ * 3.10 has no tick dependency mask: tick-sched still polls the scheduler from
+ * can_stop_full_tick() (irqs disabled, on the CPU itself).
+ */
+bool sched_can_stop_tick_local(void)
+{
+	return sched_can_stop_tick(this_rq());
 }
 #endif /* CONFIG_NO_HZ_FULL */
 

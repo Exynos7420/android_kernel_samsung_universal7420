@@ -176,8 +176,8 @@ static bool can_stop_full_tick(void)
 {
 	WARN_ON_ONCE(!irqs_disabled());
 
-	if (!sched_can_stop_tick()) {
-		trace_tick_stop(0, "more than 1 task in runqueue\n");
+	if (!sched_can_stop_tick_local()) {
+		trace_tick_stop(0, "sched: tick needed by the runqueue\n");
 		return false;
 	}
 
