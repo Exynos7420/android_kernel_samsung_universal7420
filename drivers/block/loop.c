@@ -526,8 +526,8 @@ static inline void loop_handle_bio(struct loop_device *lo, struct bio *bio)
 		do_loop_switch(lo, bio->bi_private);
 		bio_put(bio);
 	} else {
-		int ret = do_bio_filebacked(lo, bio);
-		bio_endio(bio, ret);
+		bio->bi_error = do_bio_filebacked(lo, bio);
+		bio_endio(bio);
 	}
 }
 

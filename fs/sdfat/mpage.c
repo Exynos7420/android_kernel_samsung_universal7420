@@ -188,11 +188,10 @@ static void  mpage_write_end_io(struct bio *bio)
 	__mpage_write_end_io(bio, bio->bi_error);
 }
 #else /* LINUX_VERSION_CODE < KERNEL_VERSION(4,3,0) */
-static void mpage_write_end_io(struct bio *bio, int err)
+/* block layer backport: bi_error (4.3) is in, though the version stays 3.10 */
+static void mpage_write_end_io(struct bio *bio)
 {
-	if (test_bit(BIO_UPTODATE, &bio->bi_flags))
-		err = 0;
-	__mpage_write_end_io(bio, err);
+	__mpage_write_end_io(bio, bio->bi_error);
 }
 #endif
 

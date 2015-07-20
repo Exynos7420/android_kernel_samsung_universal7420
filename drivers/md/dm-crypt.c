@@ -884,9 +884,10 @@ static void crypt_dec_pending(struct dm_crypt_io *io)
 		mempool_free(io->ctx.req, cc->req_pool);
 	mempool_free(io, cc->io_pool);
 
-	if (likely(!base_io))
-		bio_endio(base_bio, error);
-	else {
+	if (likely(!base_io)) {
+		base_bio->bi_error = error;
+		bio_endio(base_bio);
+	} else {
 		if (error && !base_io->error)
 			base_io->error = error;
 		crypt_dec_pending(base_io);
@@ -910,14 +911,12 @@ static void crypt_dec_pending(struct dm_crypt_io *io)
  * The work is done per CPU global for all dm-crypt instances.
  * They should not depend on each other and do not block.
  */
-static void crypt_endio(struct bio *clone, int error)
+static void crypt_endio(struct bio *clone)
 {
 	struct dm_crypt_io *io = clone->bi_private;
 	struct crypt_config *cc = io->cc;
 	unsigned rw = bio_data_dir(clone);
-
-	if (unlikely(!bio_flagged(clone, BIO_UPTODATE) && !error))
-		error = -EIO;
+	int error = clone->bi_error;
 
 	if (cc->hw_fmp == 1)
 		bio_put(clone);

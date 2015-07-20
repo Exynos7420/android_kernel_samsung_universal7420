@@ -762,11 +762,11 @@ static void __remove_discard_cmd(struct f2fs_sb_info *sbi,
 	__detach_discard_cmd(dcc, dc);
 }
 
-static void f2fs_submit_discard_endio(struct bio *bio, int err)
+static void f2fs_submit_discard_endio(struct bio *bio)
 {
 	struct discard_cmd *dc = (struct discard_cmd *)bio->bi_private;
 
-	dc->error = err;
+	dc->error = bio->bi_error;
 	dc->state = D_DONE;
 	complete(&dc->wait);
 	bio_put(bio);
