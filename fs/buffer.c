@@ -3095,11 +3095,11 @@ int _submit_bh(int rw, struct buffer_head *bh, unsigned long bio_flags)
 	}
 #ifdef CONFIG_JOURNAL_DATA_TAG
 	if(buffer_journal(bh)) {
-		set_bit(BIO_JOURNAL, &bio->bi_flags);
+		bio_set_flag(bio, BIO_JOURNAL);
 		clear_buffer_journal(bh);
 	}
 	if(buffer_jmeta(bh)) {
-		//set_bit(BIO_JMETA, &bio->bi_flags);
+		//bio_set_flag(bio, BIO_JMETA);
 		clear_buffer_jmeta(bh);
 	}
 #endif
