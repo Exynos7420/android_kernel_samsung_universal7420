@@ -1003,7 +1003,7 @@ void psi_cgroup_free(struct cgroup *cgroup)
 void cgroup_move_task(struct task_struct *task, struct css_set *to)
 {
 	unsigned int task_flags = 0;
-	unsigned long rf;
+	struct rq_flags rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled) ||
