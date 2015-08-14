@@ -26,6 +26,11 @@ extern struct cpu_topology cpu_topology[NR_CPUS];
 void init_cpu_topology(void);
 void store_cpu_topology(unsigned int cpuid);
 const struct cpumask *cpu_coregroup_mask(int cpu);
+struct sched_domain;
+/* CPU original capacity (DT "sched-capacity"), see arch/arm64/kernel/topology.c */
+#define arch_scale_cpu_capacity scale_cpu_capacity
+extern unsigned long scale_cpu_capacity(struct sched_domain *sd, int cpu);
+
 /* big/LITTLE CPU sets from the device tree, valid after init_cpu_topology() */
 const struct cpumask *arch_fast_cpu_mask(void);
 const struct cpumask *arch_slow_cpu_mask(void);
