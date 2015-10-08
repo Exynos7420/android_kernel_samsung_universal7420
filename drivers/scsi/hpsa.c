@@ -2298,7 +2298,6 @@ static void hpsa_unregister_scsi(struct ctlr_info *h)
 static int hpsa_register_scsi(struct ctlr_info *h)
 {
 	struct Scsi_Host *sh;
-	int error;
 
 	sh = scsi_host_alloc(&hpsa_driver_template, sizeof(h));
 	if (sh == NULL)
