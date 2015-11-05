@@ -1323,7 +1323,7 @@ static void __split_and_process_bio(struct mapped_device *md, struct bio *bio)
  * The request function that just remaps the bio built up by
  * dm_merge_bvec.
  */
-static void _dm_request(struct request_queue *q, struct bio *bio)
+static blk_qc_t _dm_request(struct request_queue *q, struct bio *bio)
 {
 	int rw = bio_data_dir(bio);
 	struct mapped_device *md = q->queuedata;
@@ -1346,12 +1346,12 @@ static void _dm_request(struct request_queue *q, struct bio *bio)
 			queue_io(md, bio);
 		else
 			bio_io_error(bio);
-		return;
+		return BLK_QC_T_NONE;
 	}
 
 	__split_and_process_bio(md, bio);
 	up_read(&md->io_lock);
-	return;
+	return BLK_QC_T_NONE;
 }
 
 static int dm_request_based(struct mapped_device *md)
@@ -1359,9 +1359,9 @@ static int dm_request_based(struct mapped_device *md)
 	return blk_queue_stackable(md->queue);
 }
 
-static void dm_request(struct request_queue *q, struct bio *bio)
+static blk_qc_t dm_request(struct request_queue *q, struct bio *bio)
 {
-	_dm_request(q, bio);
+	return _dm_request(q, bio);
 }
 
 void dm_dispatch_request(struct request *rq)

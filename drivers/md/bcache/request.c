@@ -1258,6 +1258,8 @@ static void cached_dev_make_request(struct request_queue *q, struct bio *bio)
 		else
 			bch_generic_make_request(bio, &d->bio_split_hook);
 	}
+
+	return BLK_QC_T_NONE;
 }
 
 static int cached_dev_ioctl(struct bcache_device *d, fmode_t mode,
@@ -1335,7 +1337,8 @@ static int flash_dev_cache_miss(struct btree *b, struct search *s,
 	return 0;
 }
 
-static void flash_dev_make_request(struct request_queue *q, struct bio *bio)
+static blk_qc_t flash_dev_make_request(struct request_queue *q,
+					     struct bio *bio)
 {
 	struct search *s;
 	struct closure *cl;
@@ -1371,6 +1374,7 @@ static void flash_dev_make_request(struct request_queue *q, struct bio *bio)
 	}
 
 	continue_at(cl, search_free, NULL);
+	return BLK_QC_T_NONE;
 }
 
 static int flash_dev_ioctl(struct bcache_device *d, fmode_t mode,
