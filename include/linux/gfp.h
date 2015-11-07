@@ -109,6 +109,18 @@ struct vm_area_struct;
 /* This equals 0, but use constants in case they ever change */
 #define GFP_NOWAIT	(GFP_ATOMIC & ~__GFP_HIGH)
 /* GFP_ATOMIC means both !wait (__GFP_WAIT not set) and use emergency pool */
+/*
+ * Block layer backport glue (no mainline equivalent): this tree keeps the
+ * pre-4.4 gfp model, where __GFP_WAIT is the "may enter direct reclaim and
+ * sleep" bit. Backported block code uses the 4.4 names (d0164adc89f6).
+ */
+#define __GFP_DIRECT_RECLAIM	__GFP_WAIT
+
+static inline bool gfpflags_allow_blocking(const gfp_t gfp_flags)
+{
+	return !!(gfp_flags & __GFP_DIRECT_RECLAIM);
+}
+
 #define GFP_ATOMIC	(__GFP_HIGH)
 #define GFP_NOIO	(__GFP_WAIT)
 #define GFP_NOFS	(__GFP_WAIT | __GFP_IO)
