@@ -115,6 +115,7 @@ struct vm_area_struct;
  * sleep" bit. Backported block code uses the 4.4 names (d0164adc89f6).
  */
 #define __GFP_DIRECT_RECLAIM	__GFP_WAIT
+#define __GFP_RECLAIM		__GFP_WAIT	/* 4.4 name, 71baba4b92dc */
 
 static inline bool gfpflags_allow_blocking(const gfp_t gfp_flags)
 {
