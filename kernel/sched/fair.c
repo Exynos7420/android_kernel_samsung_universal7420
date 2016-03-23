@@ -7011,10 +7011,7 @@ more_balance:
 					&busiest->active_balance_work);
 			}
 
-			/*
-			 * We've kicked active balancing, reset the failure
-			 * counter.
-			 */
+			/* We've kicked active balancing, force task migration. */
 			sd->nr_balance_failed = sd->cache_nice_tries+1;
 		}
 	} else
@@ -7277,6 +7274,8 @@ static int active_load_balance_cpu_stop(void *data)
 			 * attach_one_task() raises the target's.
 			 */
 			update_capacity_of(env.src_cpu);
+			/* Active balancing done, reset the failure counter. */
+			sd->nr_balance_failed = 0;
 		} else {
 			schedstat_inc(sd, alb_failed);
 		}
