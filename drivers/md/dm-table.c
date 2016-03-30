@@ -1482,7 +1482,7 @@ void dm_table_set_restrictions(struct dm_table *t, struct request_queue *q,
 		if (dm_table_supports_flush(t, REQ_FUA))
 			flush |= REQ_FUA;
 	}
-	blk_queue_flush(q, flush);
+	blk_queue_write_cache(q, flush & REQ_FLUSH, flush & REQ_FUA);
 
 	if (!dm_table_discard_zeroes_data(t))
 		q->limits.discard_zeroes_data = 0;
