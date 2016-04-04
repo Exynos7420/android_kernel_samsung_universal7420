@@ -451,6 +451,13 @@ config QMI_ENCDEC
 	  The kernel drivers receive the QMI message over a transport
 	  and then decode it into a C structure.
 
+config SG_POOL
+	def_bool n
+	help
+	 Provides a helper to allocate chained scatterlists. This should be
+	 selected by a driver or an API which whishes to allocate chained
+	 scatterlist.
+
 #
 # sg chaining option
 #
