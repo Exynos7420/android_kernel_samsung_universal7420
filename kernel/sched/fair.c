@@ -7230,6 +7230,7 @@ void idle_balance(int this_cpu, struct rq *this_rq)
 	struct sched_domain *sd;
 	int pulled_task = 0;
 	unsigned long next_balance = jiffies + HZ;
+	long removed_load = 0;
 
 	this_rq->idle_stamp = rq_clock(this_rq);
 
@@ -7241,6 +7242,19 @@ void idle_balance(int this_cpu, struct rq *this_rq)
 	 * Drop the rq->lock, but keep IRQ/preempt disabled.
 	 */
 	raw_spin_unlock(&this_rq->lock);
+
+	/*
+	 * If removed_load is !0 we most probably migrated some task away
+	 * from this_cpu. In this case we might be willing to trigger an OPP
+	 * update, but we want to do so only if we don't find anybody else to
+	 * pull here (we will trigger an OPP update with the pulled task's
+	 * enqueue anyway).
+	 *
+	 * Record removed_load before calling update_blocked_averages, and use
+	 * it below (before returning) to see if an OPP update is required.
+	 * (3.10: removed_load plays the role of 3.18's removed_util_avg.)
+	 */
+	removed_load = atomic64_read(&(this_rq->cfs).removed_load);
 
 	update_blocked_averages(this_cpu);
 	rcu_read_lock();
@@ -7284,6 +7298,12 @@ void idle_balance(int this_cpu, struct rq *this_rq)
 		 * a busy processor. So reset next_balance.
 		 */
 		this_rq->next_balance = next_balance;
+	} else if (removed_load) {
+		/*
+		 * No task pulled and someone has been migrated away.
+		 * Good case to trigger an OPP update.
+		 */
+		update_capacity_of(this_cpu);
 	}
 }
 
