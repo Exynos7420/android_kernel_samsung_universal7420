@@ -376,20 +376,13 @@ static struct common_dbs_data cs_dbs_cdata = {
 	.exit = cs_exit,
 };
 
-static int cs_cpufreq_governor_dbs(struct cpufreq_policy *policy,
-				   unsigned int event)
-{
-	return cpufreq_governor_dbs(policy, &cs_dbs_cdata, event);
-}
+CPUFREQ_DBS_GOVERNOR_CALLBACKS(cs, cs_dbs_cdata)
 
 #ifndef CONFIG_CPU_FREQ_DEFAULT_GOV_CONSERVATIVE
 static
 #endif
 struct cpufreq_governor cpufreq_gov_conservative = {
-	.name			= "conservative",
-	.governor		= cs_cpufreq_governor_dbs,
-	.max_transition_latency	= TRANSITION_LATENCY_LIMIT,
-	.owner			= THIS_MODULE,
+	CPUFREQ_DBS_GOVERNOR_INITIALIZER("conservative", cs)
 };
 
 static int __init cpufreq_gov_dbs_init(void)

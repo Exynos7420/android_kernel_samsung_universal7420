@@ -260,6 +260,43 @@ bool need_load_eval(struct cpu_dbs_common_info *cdbs,
 		unsigned int sampling_rate);
 int cpufreq_governor_dbs(struct cpufreq_policy *policy,
 		struct common_dbs_data *cdata, unsigned int event);
+
+/*
+ * Governor callback routines. The 3.10 dbs code still handles the governor
+ * operations in cpufreq_governor_dbs(), keyed by the per-governor cdata.
+ */
+#define CPUFREQ_DBS_GOVERNOR_CALLBACKS(_prefix_, _cdata_)		\
+static int _prefix_##_governor_init(struct cpufreq_policy *policy)	\
+{									\
+	return cpufreq_governor_dbs(policy, &_cdata_,			\
+				    CPUFREQ_GOV_POLICY_INIT);		\
+}									\
+static void _prefix_##_governor_exit(struct cpufreq_policy *policy)	\
+{									\
+	cpufreq_governor_dbs(policy, &_cdata_, CPUFREQ_GOV_POLICY_EXIT);\
+}									\
+static int _prefix_##_governor_start(struct cpufreq_policy *policy)	\
+{									\
+	return cpufreq_governor_dbs(policy, &_cdata_, CPUFREQ_GOV_START);\
+}									\
+static void _prefix_##_governor_stop(struct cpufreq_policy *policy)	\
+{									\
+	cpufreq_governor_dbs(policy, &_cdata_, CPUFREQ_GOV_STOP);	\
+}									\
+static void _prefix_##_governor_limits(struct cpufreq_policy *policy)	\
+{									\
+	cpufreq_governor_dbs(policy, &_cdata_, CPUFREQ_GOV_LIMITS);	\
+}
+
+#define CPUFREQ_DBS_GOVERNOR_INITIALIZER(_name_, _prefix_)		\
+		.name = _name_,						\
+		.max_transition_latency	= TRANSITION_LATENCY_LIMIT,	\
+		.owner = THIS_MODULE,					\
+		.init = _prefix_##_governor_init,			\
+		.exit = _prefix_##_governor_exit,			\
+		.start = _prefix_##_governor_start,			\
+		.stop = _prefix_##_governor_stop,			\
+		.limits = _prefix_##_governor_limits,
 void gov_queue_work(struct dbs_data *dbs_data, struct cpufreq_policy *policy,
 		unsigned int delay, bool all_cpus);
 void od_register_powersave_bias_handler(unsigned int (*f)

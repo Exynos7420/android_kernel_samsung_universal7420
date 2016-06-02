@@ -1689,7 +1689,29 @@ static int __cpufreq_governor(struct cpufreq_policy *policy,
 
 	mutex_unlock(&cpufreq_governor_lock);
 
-	ret = policy->governor->governor(policy, event);
+	ret = 0;
+	switch (event) {
+	case CPUFREQ_GOV_POLICY_INIT:
+		if (policy->governor->init)
+			ret = policy->governor->init(policy);
+		break;
+	case CPUFREQ_GOV_POLICY_EXIT:
+		if (policy->governor->exit)
+			policy->governor->exit(policy);
+		break;
+	case CPUFREQ_GOV_START:
+		if (policy->governor->start)
+			ret = policy->governor->start(policy);
+		break;
+	case CPUFREQ_GOV_STOP:
+		if (policy->governor->stop)
+			policy->governor->stop(policy);
+		break;
+	case CPUFREQ_GOV_LIMITS:
+		if (policy->governor->limits)
+			policy->governor->limits(policy);
+		break;
+	}
 
 	if (!ret) {
 		if (event == CPUFREQ_GOV_POLICY_INIT)
@@ -1891,8 +1913,10 @@ static int __cpufreq_set_policy(struct cpufreq_policy *data,
 					data->governor = old_gov;
 					__cpufreq_governor(data,
 							CPUFREQ_GOV_POLICY_INIT);
-					__cpufreq_governor(data,
-							   CPUFREQ_GOV_START);
+					if (!__cpufreq_governor(data,
+							CPUFREQ_GOV_START))
+						__cpufreq_governor(data,
+							CPUFREQ_GOV_LIMITS);
 				}
 				ret = -EINVAL;
 				goto error_out;

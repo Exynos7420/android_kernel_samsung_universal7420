@@ -1680,12 +1680,42 @@ static int cpufreq_governor_interactive(struct cpufreq_policy *policy,
 	return 0;
 }
 
+/* The Android governor keeps its event switch; map the callbacks onto it. */
+static int cpufreq_interactive_gov_init(struct cpufreq_policy *policy)
+{
+	return cpufreq_governor_interactive(policy, CPUFREQ_GOV_POLICY_INIT);
+}
+
+static void cpufreq_interactive_gov_exit(struct cpufreq_policy *policy)
+{
+	cpufreq_governor_interactive(policy, CPUFREQ_GOV_POLICY_EXIT);
+}
+
+static int cpufreq_interactive_gov_start(struct cpufreq_policy *policy)
+{
+	return cpufreq_governor_interactive(policy, CPUFREQ_GOV_START);
+}
+
+static void cpufreq_interactive_gov_stop(struct cpufreq_policy *policy)
+{
+	cpufreq_governor_interactive(policy, CPUFREQ_GOV_STOP);
+}
+
+static void cpufreq_interactive_gov_limits(struct cpufreq_policy *policy)
+{
+	cpufreq_governor_interactive(policy, CPUFREQ_GOV_LIMITS);
+}
+
 #ifndef CONFIG_CPU_FREQ_DEFAULT_GOV_INTERACTIVE
 static
 #endif
 struct cpufreq_governor cpufreq_gov_interactive = {
 	.name = "interactive",
-	.governor = cpufreq_governor_interactive,
+	.init = cpufreq_interactive_gov_init,
+	.exit = cpufreq_interactive_gov_exit,
+	.start = cpufreq_interactive_gov_start,
+	.stop = cpufreq_interactive_gov_stop,
+	.limits = cpufreq_interactive_gov_limits,
 	.max_transition_latency = 10000000,
 	.owner = THIS_MODULE,
 };

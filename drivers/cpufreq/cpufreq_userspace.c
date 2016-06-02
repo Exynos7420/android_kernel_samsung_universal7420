@@ -109,79 +109,81 @@ static ssize_t show_speed(struct cpufreq_policy *policy, char *buf)
 	return sprintf(buf, "%u\n", per_cpu(cpu_cur_freq, policy->cpu));
 }
 
-static int cpufreq_governor_userspace(struct cpufreq_policy *policy,
-				   unsigned int event)
+static int cpufreq_userspace_policy_start(struct cpufreq_policy *policy)
 {
 	unsigned int cpu = policy->cpu;
-	int rc = 0;
 
-	switch (event) {
-	case CPUFREQ_GOV_START:
-		BUG_ON(!policy->cur);
-		mutex_lock(&userspace_mutex);
+	BUG_ON(!policy->cur);
+	mutex_lock(&userspace_mutex);
 
-		if (cpus_using_userspace_governor == 0) {
-			cpufreq_register_notifier(
-					&userspace_cpufreq_notifier_block,
-					CPUFREQ_TRANSITION_NOTIFIER);
-		}
-		cpus_using_userspace_governor++;
-
-		per_cpu(cpu_is_managed, cpu) = 1;
-		per_cpu(cpu_min_freq, cpu) = policy->min;
-		per_cpu(cpu_max_freq, cpu) = policy->max;
-		per_cpu(cpu_cur_freq, cpu) = policy->cur;
-		per_cpu(cpu_set_freq, cpu) = policy->cur;
-		pr_debug("managing cpu %u started "
-			"(%u - %u kHz, currently %u kHz)\n",
-				cpu,
-				per_cpu(cpu_min_freq, cpu),
-				per_cpu(cpu_max_freq, cpu),
-				per_cpu(cpu_cur_freq, cpu));
-
-		mutex_unlock(&userspace_mutex);
-		break;
-	case CPUFREQ_GOV_STOP:
-		mutex_lock(&userspace_mutex);
-		cpus_using_userspace_governor--;
-		if (cpus_using_userspace_governor == 0) {
-			cpufreq_unregister_notifier(
-					&userspace_cpufreq_notifier_block,
-					CPUFREQ_TRANSITION_NOTIFIER);
-		}
-
-		per_cpu(cpu_is_managed, cpu) = 0;
-		per_cpu(cpu_min_freq, cpu) = 0;
-		per_cpu(cpu_max_freq, cpu) = 0;
-		per_cpu(cpu_set_freq, cpu) = 0;
-		pr_debug("managing cpu %u stopped\n", cpu);
-		mutex_unlock(&userspace_mutex);
-		break;
-	case CPUFREQ_GOV_LIMITS:
-		mutex_lock(&userspace_mutex);
-		pr_debug("limit event for cpu %u: %u - %u kHz, "
-			"currently %u kHz, last set to %u kHz\n",
-			cpu, policy->min, policy->max,
-			per_cpu(cpu_cur_freq, cpu),
-			per_cpu(cpu_set_freq, cpu));
-		if (policy->max < per_cpu(cpu_set_freq, cpu)) {
-			__cpufreq_driver_target(policy, policy->max,
-						CPUFREQ_RELATION_H);
-		} else if (policy->min > per_cpu(cpu_set_freq, cpu)) {
-			__cpufreq_driver_target(policy, policy->min,
-						CPUFREQ_RELATION_L);
-		} else {
-			__cpufreq_driver_target(policy,
-						per_cpu(cpu_set_freq, cpu),
-						CPUFREQ_RELATION_L);
-		}
-		per_cpu(cpu_min_freq, cpu) = policy->min;
-		per_cpu(cpu_max_freq, cpu) = policy->max;
-		per_cpu(cpu_cur_freq, cpu) = policy->cur;
-		mutex_unlock(&userspace_mutex);
-		break;
+	if (cpus_using_userspace_governor == 0) {
+		cpufreq_register_notifier(
+				&userspace_cpufreq_notifier_block,
+				CPUFREQ_TRANSITION_NOTIFIER);
 	}
-	return rc;
+	cpus_using_userspace_governor++;
+
+	per_cpu(cpu_is_managed, cpu) = 1;
+	per_cpu(cpu_min_freq, cpu) = policy->min;
+	per_cpu(cpu_max_freq, cpu) = policy->max;
+	per_cpu(cpu_cur_freq, cpu) = policy->cur;
+	per_cpu(cpu_set_freq, cpu) = policy->cur;
+	pr_debug("managing cpu %u started "
+		"(%u - %u kHz, currently %u kHz)\n",
+			cpu,
+			per_cpu(cpu_min_freq, cpu),
+			per_cpu(cpu_max_freq, cpu),
+			per_cpu(cpu_cur_freq, cpu));
+
+	mutex_unlock(&userspace_mutex);
+	return 0;
+}
+
+static void cpufreq_userspace_policy_stop(struct cpufreq_policy *policy)
+{
+	unsigned int cpu = policy->cpu;
+
+	mutex_lock(&userspace_mutex);
+	cpus_using_userspace_governor--;
+	if (cpus_using_userspace_governor == 0) {
+		cpufreq_unregister_notifier(
+				&userspace_cpufreq_notifier_block,
+				CPUFREQ_TRANSITION_NOTIFIER);
+	}
+
+	per_cpu(cpu_is_managed, cpu) = 0;
+	per_cpu(cpu_min_freq, cpu) = 0;
+	per_cpu(cpu_max_freq, cpu) = 0;
+	per_cpu(cpu_set_freq, cpu) = 0;
+	pr_debug("managing cpu %u stopped\n", cpu);
+	mutex_unlock(&userspace_mutex);
+}
+
+static void cpufreq_userspace_policy_limits(struct cpufreq_policy *policy)
+{
+	unsigned int cpu = policy->cpu;
+
+	mutex_lock(&userspace_mutex);
+	pr_debug("limit event for cpu %u: %u - %u kHz, "
+		"currently %u kHz, last set to %u kHz\n",
+		cpu, policy->min, policy->max,
+		per_cpu(cpu_cur_freq, cpu),
+		per_cpu(cpu_set_freq, cpu));
+	if (policy->max < per_cpu(cpu_set_freq, cpu)) {
+		__cpufreq_driver_target(policy, policy->max,
+					CPUFREQ_RELATION_H);
+	} else if (policy->min > per_cpu(cpu_set_freq, cpu)) {
+		__cpufreq_driver_target(policy, policy->min,
+					CPUFREQ_RELATION_L);
+	} else {
+		__cpufreq_driver_target(policy,
+					per_cpu(cpu_set_freq, cpu),
+					CPUFREQ_RELATION_L);
+	}
+	per_cpu(cpu_min_freq, cpu) = policy->min;
+	per_cpu(cpu_max_freq, cpu) = policy->max;
+	per_cpu(cpu_cur_freq, cpu) = policy->cur;
+	mutex_unlock(&userspace_mutex);
 }
 
 #ifndef CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE
@@ -189,7 +191,9 @@ static
 #endif
 struct cpufreq_governor cpufreq_gov_userspace = {
 	.name		= "userspace",
-	.governor	= cpufreq_governor_userspace,
+	.start		= cpufreq_userspace_policy_start,
+	.stop		= cpufreq_userspace_policy_stop,
+	.limits		= cpufreq_userspace_policy_limits,
 	.store_setspeed	= cpufreq_set,
 	.show_setspeed	= show_speed,
 	.owner		= THIS_MODULE,

@@ -707,7 +707,7 @@ disable_fast_switch:
 	return ret;
 }
 
-static int sugov_exit(struct cpufreq_policy *policy)
+static void sugov_exit(struct cpufreq_policy *policy)
 {
 	struct sugov_policy *sg_policy = policy->governor_data;
 	struct sugov_tunables *tunables = sg_policy->tunables;
@@ -726,7 +726,6 @@ static int sugov_exit(struct cpufreq_policy *policy)
 	sugov_policy_free(sg_policy);
 
 	cpufreq_disable_fast_switch(policy);
-	return 0;
 }
 
 static int sugov_start(struct cpufreq_policy *policy)
@@ -761,7 +760,7 @@ static int sugov_start(struct cpufreq_policy *policy)
 	return 0;
 }
 
-static int sugov_stop(struct cpufreq_policy *policy)
+static void sugov_stop(struct cpufreq_policy *policy)
 {
 	struct sugov_policy *sg_policy = policy->governor_data;
 	unsigned int cpu;
@@ -776,10 +775,9 @@ static int sugov_stop(struct cpufreq_policy *policy)
 		irq_work_sync(&sg_policy->irq_work);
 		kthread_cancel_work_sync(&sg_policy->work);
 	}
-	return 0;
 }
 
-static int sugov_limits(struct cpufreq_policy *policy)
+static void sugov_limits(struct cpufreq_policy *policy)
 {
 	struct sugov_policy *sg_policy = policy->governor_data;
 
@@ -790,7 +788,7 @@ static int sugov_limits(struct cpufreq_policy *policy)
 	 * already gone. Ignore it, the next governor START applies the limits.
 	 */
 	if (!sg_policy || !policy->governor_enabled)
-		return 0;
+		return;
 
 	if (!policy->fast_switch_enabled) {
 		mutex_lock(&sg_policy->work_lock);
@@ -799,27 +797,6 @@ static int sugov_limits(struct cpufreq_policy *policy)
 	}
 
 	sg_policy->need_freq_update = true;
-
-	return 0;
-}
-
-static int cpufreq_schedutil_cb(struct cpufreq_policy *policy,
-				unsigned int event)
-{
-	switch(event) {
-	case CPUFREQ_GOV_POLICY_INIT:
-		return sugov_init(policy);
-	case CPUFREQ_GOV_POLICY_EXIT:
-		return sugov_exit(policy);
-	case CPUFREQ_GOV_START:
-		return sugov_start(policy);
-	case CPUFREQ_GOV_STOP:
-		return sugov_stop(policy);
-	case CPUFREQ_GOV_LIMITS:
-		return sugov_limits(policy);
-	default:
-		BUG();
-	}
 }
 
 #ifndef CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
@@ -827,8 +804,12 @@ static
 #endif
 struct cpufreq_governor cpufreq_gov_schedutil = {
 	.name = "schedutil",
-	.governor = cpufreq_schedutil_cb,
 	.owner = THIS_MODULE,
+	.init = sugov_init,
+	.exit = sugov_exit,
+	.start = sugov_start,
+	.stop = sugov_stop,
+	.limits = sugov_limits,
 };
 
 static int __init sugov_register(void)
