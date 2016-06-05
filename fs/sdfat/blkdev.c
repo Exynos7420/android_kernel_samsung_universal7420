@@ -336,7 +336,7 @@ static inline void __blkdev_write_bhs(struct buffer_head **bhs, s32 nr_bhs)
 	s32 i;
 
 	for (i = 0; i < nr_bhs; i++)
-		write_dirty_buffer(bhs[i], WRITE);
+		write_dirty_buffer(bhs[i], 0);
 }
 
 static inline s32 __blkdev_sync_bhs(struct buffer_head **bhs, s32 nr_bhs)
