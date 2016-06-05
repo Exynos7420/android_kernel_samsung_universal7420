@@ -2015,7 +2015,7 @@ static unsigned long wire_flags_to_bio(struct drbd_conf *mdev, u32 dpf)
 {
 	return  (dpf & DP_RW_SYNC ? REQ_SYNC : 0) |
 		(dpf & DP_FUA ? REQ_FUA : 0) |
-		(dpf & DP_FLUSH ? REQ_FLUSH : 0) |
+		(dpf & DP_FLUSH ? REQ_PREFLUSH : 0) |
 		(dpf & DP_DISCARD ? REQ_DISCARD : 0);
 }
 

@@ -154,7 +154,7 @@ static int _drbd_md_sync_page_io(struct drbd_conf *mdev,
 	mdev->md_io.error = -ENODEV;
 
 	if ((rw & WRITE) && !test_bit(MD_NO_FUA, &mdev->flags))
-		rw |= REQ_FUA | REQ_FLUSH;
+		rw |= REQ_FUA | REQ_PREFLUSH;
 	rw |= REQ_SYNC;
 
 	bio = bio_alloc_drbd(GFP_NOIO);
@@ -890,7 +890,7 @@ int __drbd_set_out_of_sync(struct drbd_conf *mdev, sector_t sector, int size,
 	unsigned int enr, count = 0;
 	struct lc_element *e;
 
-	/* this should be an empty REQ_FLUSH */
+	/* this should be an empty REQ_PREFLUSH */
 	if (size == 0)
 		return 0;
 

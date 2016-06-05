@@ -1372,7 +1372,7 @@ static void ufshcd_prepare_req_desc_hdr(struct ufshcd_lrb *lrbp,
 		 */
 		if ((lrbp->command_type == UTP_CMD_TYPE_SCSI) &&
 			(lrbp->cmd->request->cmd_flags & REQ_SYNC) &&
-			!(lrbp->cmd->request->cmd_flags & REQ_FLUSH)) {
+			!(lrbp->cmd->request->cmd_flags & REQ_PREFLUSH)) {
 			*upiu_flags |= UPIU_COMMAND_PRIORITY_HIGH;
 		}
 #endif
@@ -1383,11 +1383,11 @@ static void ufshcd_prepare_req_desc_hdr(struct ufshcd_lrb *lrbp,
 
 #ifdef HEAD_OF_Q_FEATURE
 	/*
-	 * Set HEAD_OF_QUEUE for FLUSH request (REQ_FLUSH)
+	 * Set HEAD_OF_QUEUE for FLUSH request (REQ_PREFLUSH)
 	 *	UFS header FLAGS bit0,1 denotes TASK_ATTRIBUTE
 	 */
 	if ((lrbp->command_type == UTP_CMD_TYPE_SCSI) &&
-			(lrbp->cmd->request->cmd_flags & REQ_FLUSH)) {
+			(lrbp->cmd->request->cmd_flags & REQ_PREFLUSH)) {
 		*upiu_flags |= UPIU_TASK_ATTR_HEADQ;
 	}
 #endif

@@ -1351,7 +1351,7 @@ _xfs_buf_ioapply(
 		if (bp->b_flags & XBF_FUA)
 			rw |= REQ_FUA;
 		if (bp->b_flags & XBF_FLUSH)
-			rw |= REQ_FLUSH;
+			rw |= REQ_PREFLUSH;
 
 		/*
 		 * Run the write verifier callback function if it exists. If
