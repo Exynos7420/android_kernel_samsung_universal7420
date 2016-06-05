@@ -81,15 +81,7 @@ static inline const struct user_key_payload *user_key_payload(const struct key *
 }
 
 /* bio stuffs */
-#define REQ_OP_READ	READ
-#define REQ_OP_WRITE	WRITE
-#define bio_op(bio)	((bio)->bi_rw & 1)
-
-static inline void bio_set_op_attrs(struct bio *bio, unsigned op,
-		unsigned op_flags)
-{
-	bio->bi_rw = op | op_flags;
-}
+/* REQ_OP_*, bio_op() and bio_set_op_attrs() come from the backported block layer (4.8) */
 
 /* crypto.c */
 extern int fscrypt_initialize(unsigned int cop_flags);

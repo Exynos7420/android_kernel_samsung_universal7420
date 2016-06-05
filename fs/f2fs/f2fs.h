@@ -120,15 +120,7 @@ struct f2fs_mount_info {
 	(F2FS_SB(sb)->raw_super->feature &= ~cpu_to_le32(mask))
 
 /* bio stuffs */
-#define REQ_OP_READ	READ
-#define REQ_OP_WRITE	WRITE
-#define bio_op(bio)	((bio)->bi_rw & 1)
-
-static inline void bio_set_op_attrs(struct bio *bio, unsigned op,
-		unsigned op_flags)
-{
-	bio->bi_rw = op | op_flags;
-}
+/* REQ_OP_*, bio_op() and bio_set_op_attrs() come from the backported block layer (4.8) */
 
 static inline int wbc_to_write_flags(struct writeback_control *wbc)
 {
