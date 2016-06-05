@@ -117,9 +117,11 @@ static inline void __sdfat_submit_bio_write2(int flags, struct bio *bio)
 	submit_bio(bio);
 }
 #else /* LINUX_VERSION_CODE < KERNEL_VERSION(4,8,0) */
+/* block layer backport: submit_bio() takes only the bio (4.8), though the version stays 3.10 */
 static inline void __sdfat_submit_bio_write2(int flags, struct bio *bio)
 {
-	submit_bio(WRITE | flags, bio);
+	bio->bi_rw |= WRITE | flags;
+	submit_bio(bio);
 }
 #endif
 

@@ -201,6 +201,7 @@ void bch_data_verify(struct search *s)
 	check = bio_clone(s->orig_bio, GFP_NOIO);
 	if (!check)
 		return;
+	check->bi_rw |= READ_SYNC;
 
 	if (bch_bio_alloc_pages(check, GFP_NOIO))
 		goto out_put;

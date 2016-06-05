@@ -366,6 +366,7 @@ dio_bio_alloc(struct dio *dio, struct dio_submit *sdio,
 
 	bio->bi_bdev = bdev;
 	bio->bi_iter.bi_sector = first_sector;
+	bio->bi_rw = dio->rw;
 	if (dio->is_async)
 		bio->bi_end_io = dio_bio_end_aio;
 	else
@@ -402,8 +403,11 @@ static inline void dio_bio_submit(struct dio *dio, struct dio_submit *sdio)
 	if (sdio->submit_io)
 		sdio->submit_io(dio->rw, bio, dio->inode,
 			       sdio->logical_offset_in_bio);
-	else
-		submit_bio(dio->rw, bio);
+	else {
+		/* this tree: Samsung KERNEL_READ/WRITE tag, as the old submit_bio(rw, bio) OR'ed it in */
+		bio->bi_rw |= dio->rw;
+		submit_bio(bio);
+	}
 	dio->rw = rw;
 
 	sdio->bio = NULL;

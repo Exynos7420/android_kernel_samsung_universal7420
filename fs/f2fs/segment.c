@@ -465,7 +465,8 @@ static int __submit_flush_wait(struct f2fs_sb_info *sbi,
 
 	bio->bi_rw = REQ_OP_WRITE;
 	bio->bi_bdev = bdev;
-	ret = submit_bio_wait(WRITE_FLUSH, bio);
+	bio->bi_rw |= WRITE_FLUSH;
+	ret = submit_bio_wait(bio);
 	bio_put(bio);
 
 	trace_f2fs_issue_flush(bdev, test_opt(sbi, NOBARRIER),
@@ -795,7 +796,8 @@ static void __submit_discard_cmd(struct f2fs_sb_info *sbi,
 		if (bio) {
 			bio->bi_private = dc;
 			bio->bi_end_io = f2fs_submit_discard_endio;
-			submit_bio(REQ_SYNC, bio);
+			bio->bi_rw |= REQ_SYNC;
+			submit_bio(bio);
 			list_move_tail(&dc->list, &dcc->wait_list);
 		}
 	} else {

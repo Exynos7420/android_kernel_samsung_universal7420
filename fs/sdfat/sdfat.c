@@ -256,7 +256,9 @@ static inline void __sdfat_submit_bio_write(struct bio *bio,
 {
 	int write_flags = wbc_to_write_flags(wbc);
 
-	submit_bio(WRITE | write_flags, bio);
+	/* block layer backport: submit_bio() takes only the bio (4.8), though the version stays 3.10 */
+	bio->bi_rw |= WRITE | write_flags;
+	submit_bio(bio);
 }
 
 static inline unsigned int __sdfat_full_name_hash(const struct dentry *unused, const char *name, unsigned int len)

@@ -3103,7 +3103,8 @@ int _submit_bh(int rw, struct buffer_head *bh, unsigned long bio_flags)
 		clear_buffer_jmeta(bh);
 	}
 #endif
-	submit_bio(rw, bio);
+	bio->bi_rw = rw;
+	submit_bio(bio);
 	return ret;
 }
 EXPORT_SYMBOL_GPL(_submit_bh);

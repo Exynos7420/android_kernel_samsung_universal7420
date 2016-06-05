@@ -2954,7 +2954,8 @@ void ext4_process_freed_data(struct super_block *sb, tid_t commit_tid)
 		}
 
 		if (discard_bio) {
-			submit_bio_wait(type, discard_bio);
+			discard_bio->bi_rw |= type;
+			submit_bio_wait(discard_bio);
 			bio_put(discard_bio);
 		}
 	}
