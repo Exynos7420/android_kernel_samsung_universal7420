@@ -474,22 +474,23 @@ static inline void blkg_stat_merge(struct blkg_stat *to, struct blkg_stat *from)
 /**
  * blkg_rwstat_add - add a value to a blkg_rwstat
  * @rwstat: target blkg_rwstat
- * @rw: mask of REQ_{WRITE|SYNC}
+ * @op: REQ_OP
+ * @op_flags: rq_flag_bits
  * @val: value to add
  *
  * Add @val to @rwstat.  The counters are chosen according to @rw.  The
  * caller is responsible for synchronizing calls to this function.
  */
 static inline void blkg_rwstat_add(struct blkg_rwstat *rwstat,
-				   int rw, uint64_t val)
+				   int op, int op_flags, uint64_t val)
 {
 	u64_stats_update_begin(&rwstat->syncp);
 
-	if (op_is_write(rw))
+	if (op_is_write(op))
 		rwstat->cnt[BLKG_RWSTAT_WRITE] += val;
 	else
 		rwstat->cnt[BLKG_RWSTAT_READ] += val;
-	if (rw & REQ_SYNC)
+	if (op_flags & REQ_SYNC)
 		rwstat->cnt[BLKG_RWSTAT_SYNC] += val;
 	else
 		rwstat->cnt[BLKG_RWSTAT_ASYNC] += val;
