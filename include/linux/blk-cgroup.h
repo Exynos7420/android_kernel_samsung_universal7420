@@ -485,7 +485,7 @@ static inline void blkg_rwstat_add(struct blkg_rwstat *rwstat,
 {
 	u64_stats_update_begin(&rwstat->syncp);
 
-	if (rw & REQ_WRITE)
+	if (op_is_write(rw))
 		rwstat->cnt[BLKG_RWSTAT_WRITE] += val;
 	else
 		rwstat->cnt[BLKG_RWSTAT_READ] += val;
