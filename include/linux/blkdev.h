@@ -96,7 +96,7 @@ struct request {
 	struct list_head queuelist;
 	union {
 		call_single_data_t csd;
-		unsigned long fifo_time;
+		u64 fifo_time;
 	};
 
 	struct request_queue *q;
