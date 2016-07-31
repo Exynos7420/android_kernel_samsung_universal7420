@@ -155,6 +155,7 @@ struct backing_dev_info {
 	atomic_t usage_cnt; /* counts both cgwbs and cgwb_contested's */
 #endif
 	struct device *dev;
+	struct device *owner;
 
 	struct timer_list laptop_mode_wb_timer;
 
