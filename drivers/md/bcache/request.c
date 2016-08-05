@@ -493,7 +493,7 @@ static void bch_insert_data_loop(struct closure *cl)
 	 * Journal writes are marked REQ_PREFLUSH; if the original write was a
 	 * flush, it'll wait on the journal write.
 	 */
-	bio->bi_rw &= ~(REQ_PREFLUSH|REQ_FUA);
+	bio->bi_opf &= ~(REQ_PREFLUSH|REQ_FUA);
 
 	do {
 		unsigned i;
@@ -540,7 +540,7 @@ static void bch_insert_data_loop(struct closure *cl)
 		bch_keylist_push(&op->keys);
 
 		trace_bcache_cache_insert(n, n->bi_iter.bi_sector, n->bi_bdev);
-		n->bi_rw |= REQ_WRITE;
+		n->bi_opf |= REQ_WRITE;
 		bch_submit_bbio(n, op->c, k, 0);
 	} while (n != bio);
 
@@ -721,9 +721,9 @@ static struct search *search_alloc(struct bio *bio, struct bcache_device *d)
 	s->op.lock		= -1;
 	s->task			= current;
 	s->orig_bio		= bio;
-	s->write		= (bio->bi_rw & REQ_WRITE) != 0;
-	s->op.flush_journal	= (bio->bi_rw & (REQ_PREFLUSH|REQ_FUA)) != 0;
-	s->op.skip		= (bio->bi_rw & REQ_DISCARD) != 0;
+	s->write		= (bio->bi_opf & REQ_WRITE) != 0;
+	s->op.flush_journal	= (bio->bi_opf & (REQ_PREFLUSH|REQ_FUA)) != 0;
+	s->op.skip		= (bio->bi_opf & REQ_DISCARD) != 0;
 	s->recoverable		= 1;
 	s->start_time		= jiffies;
 	do_bio_hook(s);
@@ -936,8 +936,8 @@ static int cached_dev_cache_miss(struct btree *b, struct search *s,
 		goto out_submit;
 
 	if (miss != bio ||
-	    (bio->bi_rw & REQ_RAHEAD) ||
-	    (bio->bi_rw & REQ_META) ||
+	    (bio->bi_opf & REQ_RAHEAD) ||
+	    (bio->bi_opf & REQ_META) ||
 	    s->op.c->gc_stats.in_use >= CUTOFF_CACHE_READA)
 		reada = 0;
 	else {
@@ -1010,7 +1010,7 @@ static void cached_dev_write_complete(struct closure *cl)
 
 static bool should_writeback(struct cached_dev *dc, struct bio *bio)
 {
-	unsigned threshold = (bio->bi_rw & REQ_SYNC)
+	unsigned threshold = (bio->bi_opf & REQ_SYNC)
 		? CUTOFF_WRITEBACK_SYNC
 		: CUTOFF_WRITEBACK;
 
@@ -1037,7 +1037,7 @@ static void request_write(struct cached_dev *dc, struct search *s)
 		s->writeback	= true;
 	}
 
-	if (bio->bi_rw & REQ_DISCARD)
+	if (bio->bi_opf & REQ_DISCARD)
 		goto skip;
 
 	if (s->op.skip)
@@ -1057,12 +1057,12 @@ static void request_write(struct cached_dev *dc, struct search *s)
 		bch_writeback_add(dc, bio_sectors(bio));
 		s->op.cache_bio = bio;
 
-		if (bio->bi_rw & REQ_PREFLUSH) {
+		if (bio->bi_opf & REQ_PREFLUSH) {
 			/* Also need to send a flush to the backing device */
 			struct bio *flush = bio_alloc_bioset(GFP_NOIO, 0,
 							     dc->disk.bio_split);
 
-			flush->bi_rw	= WRITE_FLUSH;
+			flush->bi_opf	= WRITE_FLUSH;
 			flush->bi_bdev	= bio->bi_bdev;
 			flush->bi_end_io = request_endio;
 			flush->bi_private = cl;
@@ -1079,7 +1079,7 @@ skip:
 	bio_get(s->op.cache_bio);
 	trace_bcache_write_skip(s->orig_bio);
 
-	if ((bio->bi_rw & REQ_DISCARD) &&
+	if ((bio->bi_opf & REQ_DISCARD) &&
 	    !blk_queue_discard(bdev_get_queue(dc->bdev)))
 		goto out;
 
@@ -1092,7 +1092,7 @@ static void request_nodata(struct cached_dev *dc, struct search *s)
 	struct closure *cl = &s->cl;
 	struct bio *bio = &s->bio.bio;
 
-	if (bio->bi_rw & REQ_DISCARD) {
+	if (bio->bi_opf & REQ_DISCARD) {
 		request_write(dc, s);
 		return;
 	}
@@ -1152,12 +1152,12 @@ static void check_should_skip(struct cached_dev *dc, struct search *s)
 
 	if (atomic_read(&dc->disk.detaching) ||
 	    c->gc_stats.in_use > CUTOFF_CACHE_ADD ||
-	    (bio->bi_rw & REQ_DISCARD))
+	    (bio->bi_opf & REQ_DISCARD))
 		goto skip;
 
 	if (mode == CACHE_MODE_NONE ||
 	    (mode == CACHE_MODE_WRITEAROUND &&
-	     (bio->bi_rw & REQ_WRITE)))
+	     (bio->bi_opf & REQ_WRITE)))
 		goto skip;
 
 	if (bio->bi_iter.bi_sector   & (c->sb.block_size - 1) ||
@@ -1173,8 +1173,8 @@ static void check_should_skip(struct cached_dev *dc, struct search *s)
 			goto rescale;
 
 		if (mode == CACHE_MODE_WRITEBACK &&
-		    (bio->bi_rw & REQ_WRITE) &&
-		    (bio->bi_rw & REQ_SYNC))
+		    (bio->bi_opf & REQ_WRITE) &&
+		    (bio->bi_opf & REQ_SYNC))
 			goto rescale;
 	}
 
@@ -1252,7 +1252,7 @@ static void cached_dev_make_request(struct request_queue *q, struct bio *bio)
 		else
 			request_read(dc, s);
 	} else {
-		if ((bio->bi_rw & REQ_DISCARD) &&
+		if ((bio->bi_opf & REQ_DISCARD) &&
 		    !blk_queue_discard(bdev_get_queue(dc->bdev)))
 			bio_endio(bio);
 		else

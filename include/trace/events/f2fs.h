@@ -774,7 +774,7 @@ DECLARE_EVENT_CLASS(f2fs__bio,
 		__entry->dev		= sb->s_dev;
 		__entry->target		= bio->bi_bdev->bd_dev;
 		__entry->op		= bio_op(bio);
-		__entry->op_flags	= bio->bi_rw;
+		__entry->op_flags	= bio->bi_opf;
 		__entry->type		= type;
 		__entry->sector		= bio->bi_iter.bi_sector;
 		__entry->size		= bio->bi_iter.bi_size;

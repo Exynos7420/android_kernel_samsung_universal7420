@@ -7181,7 +7181,7 @@ static void btrfs_end_dio_bio(struct bio *bio)
 	if (err) {
 		printk(KERN_ERR "btrfs direct IO failed ino %llu rw %lu "
 		      "sector %#Lx len %u err no %d\n",
-		      (unsigned long long)btrfs_ino(dip->inode), bio->bi_rw,
+		      (unsigned long long)btrfs_ino(dip->inode), bio->bi_opf,
 		      (unsigned long long)bio->bi_iter.bi_sector, bio->bi_iter.bi_size, err);
 		dip->errors = 1;
 
@@ -7435,7 +7435,7 @@ static void btrfs_submit_direct(struct bio *dio_bio, struct inode *inode,
 	else
 		io_bio->bi_end_io = btrfs_endio_direct_read;
 
-	ret = btrfs_submit_direct_hook(dio_bio->bi_rw, dip, skip_sum);
+	ret = btrfs_submit_direct_hook(dio_bio->bi_opf, dip, skip_sum);
 	if (!ret)
 		return;
 

@@ -400,7 +400,7 @@ static inline void dio_bio_submit(struct dio *dio, struct dio_submit *sdio)
 		bio_set_pages_dirty(bio);
 
 	/* Samsung: tag direct I/O with REQ_KERNEL (was KERNEL_READ/KERNEL_WRITE) */
-	bio->bi_rw |= REQ_KERNEL;
+	bio->bi_opf |= REQ_KERNEL;
 	if (sdio->submit_io)
 		sdio->submit_io(bio, dio->inode, sdio->logical_offset_in_bio);
 	else
