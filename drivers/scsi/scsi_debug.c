@@ -3378,7 +3378,7 @@ static int __init scsi_debug_init(void)
 	if (scsi_debug_dif) {
 		int dif_size;
 
-		dif_size = sdebug_store_sectors * sizeof(struct sd_dif_tuple);
+		dif_size = sdebug_store_sectors * sizeof(struct t10_pi_tuple);
 		dif_storep = vmalloc(dif_size);
 
 		printk(KERN_ERR "scsi_debug_init: dif_storep %u bytes @ %p\n",
