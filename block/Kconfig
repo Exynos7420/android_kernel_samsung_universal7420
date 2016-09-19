@@ -144,4 +144,10 @@ config BLOCK_SUPPORT_STLOG
  	depends on BLOCK && PROC_STLOG
  	default y
 	
+config BLK_MQ_PCI
+	bool
+	depends on BLOCK && PCI
+	# block backport: needs pci_irq_get_affinity(), absent here
+	default n
+
 source block/Kconfig.iosched
