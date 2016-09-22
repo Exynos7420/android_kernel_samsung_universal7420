@@ -1563,11 +1563,13 @@ fail:
  * software queue to the hw queue dispatch list, and ensure that it
  * gets run.
  */
-static int blk_mq_hctx_cpu_offline(struct blk_mq_hw_ctx *hctx, int cpu)
+static int blk_mq_hctx_notify_dead(unsigned int cpu, struct hlist_node *node)
 {
+	struct blk_mq_hw_ctx *hctx;
 	struct blk_mq_ctx *ctx;
 	LIST_HEAD(tmp);
 
+	hctx = hlist_entry_safe(node, struct blk_mq_hw_ctx, cpuhp_dead);
 	ctx = __blk_mq_get_ctx(hctx->queue, cpu);
 
 	spin_lock(&ctx->lock);
@@ -1578,30 +1580,61 @@ static int blk_mq_hctx_cpu_offline(struct blk_mq_hw_ctx *hctx, int cpu)
 	spin_unlock(&ctx->lock);
 
 	if (list_empty(&tmp))
-		return NOTIFY_OK;
+		return 0;
 
 	spin_lock(&hctx->lock);
 	list_splice_tail_init(&tmp, &hctx->dispatch);
 	spin_unlock(&hctx->lock);
 
 	blk_mq_run_hw_queue(hctx, true);
+	return 0;
+}
+
+/*
+ * block backport: this tree has no cpuhp state machine (plan decision 6).
+ * The CPUHP_BLK_MQ_DEAD multi-instance state is emulated with a list of
+ * hctx->cpuhp_dead nodes walked from a CPU_DEAD hotplug notifier.
+ */
+static HLIST_HEAD(blk_mq_cpuhp_dead_list);
+static DEFINE_MUTEX(blk_mq_cpuhp_dead_lock);
+
+static void blk_mq_cpuhp_add_dead_instance(struct hlist_node *node)
+{
+	mutex_lock(&blk_mq_cpuhp_dead_lock);
+	hlist_add_head(node, &blk_mq_cpuhp_dead_list);
+	mutex_unlock(&blk_mq_cpuhp_dead_lock);
+}
+
+static void blk_mq_cpuhp_remove_dead_instance(struct hlist_node *node)
+{
+	mutex_lock(&blk_mq_cpuhp_dead_lock);
+	hlist_del_init(node);
+	mutex_unlock(&blk_mq_cpuhp_dead_lock);
+}
+
+static int blk_mq_hctx_dead_notify(struct notifier_block *nb,
+				   unsigned long action, void *hcpu)
+{
+	unsigned int cpu = (unsigned long)hcpu;
+	struct hlist_node *node;
+
+	if ((action & ~CPU_TASKS_FROZEN) != CPU_DEAD)
+		return NOTIFY_OK;
+
+	mutex_lock(&blk_mq_cpuhp_dead_lock);
+	hlist_for_each(node, &blk_mq_cpuhp_dead_list)
+		blk_mq_hctx_notify_dead(cpu, node);
+	mutex_unlock(&blk_mq_cpuhp_dead_lock);
 	return NOTIFY_OK;
 }
 
-static int blk_mq_hctx_notify(void *data, unsigned long action,
-			      unsigned int cpu)
+static struct notifier_block blk_mq_hctx_dead_nb = {
+	.notifier_call	= blk_mq_hctx_dead_notify,
+};
+
+static void blk_mq_remove_cpuhp(struct blk_mq_hw_ctx *hctx)
 {
-	struct blk_mq_hw_ctx *hctx = data;
-
-	if (action == CPU_DEAD || action == CPU_DEAD_FROZEN)
-		return blk_mq_hctx_cpu_offline(hctx, cpu);
-
-	/*
-	 * In case of CPU online, tags may be reallocated
-	 * in blk_mq_map_swqueue() after mapping is updated.
-	 */
-
-	return NOTIFY_OK;
+	blk_mq_cpuhp_remove_dead_instance(&hctx->cpuhp_dead);
 }
 
 /* hctx->ctxs will be freed in queue's release handler */
@@ -1621,7 +1654,7 @@ static void blk_mq_exit_hctx(struct request_queue *q,
 	if (set->ops->exit_hctx)
 		set->ops->exit_hctx(hctx, hctx_idx);
 
-	blk_mq_unregister_cpu_notifier(&hctx->cpu_notifier);
+	blk_mq_remove_cpuhp(hctx);
 	blk_free_flush_queue(hctx->fq);
 	sbitmap_free(&hctx->ctx_map);
 }
@@ -1668,9 +1701,7 @@ static int blk_mq_init_hctx(struct request_queue *q,
 	hctx->queue_num = hctx_idx;
 	hctx->flags = set->flags & ~BLK_MQ_F_TAG_SHARED;
 
-	blk_mq_init_cpu_notifier(&hctx->cpu_notifier,
-					blk_mq_hctx_notify, hctx);
-	blk_mq_register_cpu_notifier(&hctx->cpu_notifier);
+	blk_mq_cpuhp_add_dead_instance(&hctx->cpuhp_dead);
 
 	hctx->tags = set->tags[hctx_idx];
 
@@ -1715,8 +1746,7 @@ static int blk_mq_init_hctx(struct request_queue *q,
  free_ctxs:
 	kfree(hctx->ctxs);
  unregister_cpu_notifier:
-	blk_mq_unregister_cpu_notifier(&hctx->cpu_notifier);
-
+	blk_mq_remove_cpuhp(hctx);
 	return -1;
 }
 
@@ -2378,7 +2408,7 @@ void blk_mq_enable_hotplug(void)
 
 static int __init blk_mq_init(void)
 {
-	blk_mq_cpu_init();
+	register_hotcpu_notifier(&blk_mq_hctx_dead_nb);
 
 	hotcpu_notifier(blk_mq_queue_reinit_notify, 0);
 
