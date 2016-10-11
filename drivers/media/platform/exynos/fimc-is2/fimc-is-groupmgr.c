@@ -803,7 +803,7 @@ static void fimc_is_group_start_trigger(struct fimc_is_groupmgr *groupmgr,
 	BUG_ON(!frame);
 
 	atomic_inc(&group->rcount);
-	queue_kthread_work(group->worker, &frame->work);
+	kthread_queue_work(group->worker, &frame->work);
 }
 
 static void fimc_is_group_pump(struct kthread_work *work)
@@ -1318,7 +1318,7 @@ int fimc_is_group_open(struct fimc_is_groupmgr *groupmgr,
 
 	/* 1. start kthread */
 	if (!test_bit(FIMC_IS_GGROUP_START, &groupmgr->group_state[slot])) {
-		init_kthread_worker(&groupmgr->group_worker[slot]);
+		kthread_init_worker(&groupmgr->group_worker[slot]);
 		snprintf(name, sizeof(name), "fimc_is_gworker%d", id);
 		groupmgr->group_task[slot] = kthread_run(kthread_worker_fn,
 			&groupmgr->group_worker[slot], name);
@@ -1339,7 +1339,7 @@ int fimc_is_group_open(struct fimc_is_groupmgr *groupmgr,
 
 	group->worker = &groupmgr->group_worker[slot];
 	for (i = 0; i < FRAMEMGR_MAX_REQUEST; ++i)
-		init_kthread_work(&framemgr->frame[i].work, fimc_is_group_pump);
+		kthread_init_work(&framemgr->frame[i].work, fimc_is_group_pump);
 
 	/* 2. Init Group */
 	clear_bit(FIMC_IS_GROUP_INIT, &group->state);
@@ -1444,7 +1444,7 @@ int fimc_is_group_close(struct fimc_is_groupmgr *groupmgr,
 		 * flush kthread wait until all work is complete
 		 * it's dangerous if all is not finished
 		 * so it's commented currently
-		 * flush_kthread_worker(&groupmgr->group_worker[slot]);
+		 * kthread_flush_worker(&groupmgr->group_worker[slot]);
 		 */
 		kthread_stop(groupmgr->group_task[slot]);
 

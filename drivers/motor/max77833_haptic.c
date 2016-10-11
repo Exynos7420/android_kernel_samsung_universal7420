@@ -127,7 +127,7 @@ static void haptic_enable(struct timed_output_dev *tout_dev, int value)
 	unsigned long flags;
 	int error = 0, temperature_level;
 
-	flush_kthread_worker(&hap_data->kworker);
+	kthread_flush_worker(&hap_data->kworker);
 	hrtimer_cancel(timer);
 	hap_data->timeout = value;
 
@@ -221,7 +221,7 @@ static void haptic_enable(struct timed_output_dev *tout_dev, int value)
 		spin_unlock_irqrestore(&hap_data->lock, flags);
 	}
 	else
-		queue_kthread_work(&hap_data->kworker, &hap_data->kwork);
+		kthread_queue_work(&hap_data->kworker, &hap_data->kwork);
 }
 
 static enum hrtimer_restart haptic_timer_func(struct hrtimer *timer)
@@ -230,7 +230,7 @@ static enum hrtimer_restart haptic_timer_func(struct hrtimer *timer)
 		= container_of(timer, struct max77833_haptic_data, timer);
 
 	hap_data->timeout = 0;
-	queue_kthread_work(&hap_data->kworker, &hap_data->kwork);
+	kthread_queue_work(&hap_data->kworker, &hap_data->kwork);
 	return HRTIMER_NORESTART;
 }
 
@@ -634,7 +634,7 @@ static int max77833_haptic_probe(struct platform_device *pdev)
 	hap_data->i2c = max77833->i2c;
 	hap_data->pdata = pdata;
 
-	init_kthread_worker(&hap_data->kworker);
+	kthread_init_worker(&hap_data->kworker);
 	kworker_task = kthread_run(kthread_worker_fn,
 		   &hap_data->kworker, "max77843_haptic");
 	if (IS_ERR(kworker_task)) {
@@ -642,7 +642,7 @@ static int max77833_haptic_probe(struct platform_device *pdev)
 		error = -ENOMEM;
 		goto err_kthread;
 	}
-	init_kthread_work(&hap_data->kwork, haptic_work);
+	kthread_init_work(&hap_data->kwork, haptic_work);
 
 	spin_lock_init(&(hap_data->lock));
 
@@ -815,7 +815,7 @@ static int max77833_haptic_suspend(struct platform_device *pdev,
 {
 	struct max77833_haptic_data *data = platform_get_drvdata(pdev);
 	pr_info("[VIB] %s\n", __func__);
-	flush_kthread_worker(&data->kworker);
+	kthread_flush_worker(&data->kworker);
 	hrtimer_cancel(&g_hap_data->timer);
 	max77833_haptic_i2c(data, false);
 	return 0;

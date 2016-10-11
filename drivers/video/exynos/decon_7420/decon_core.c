@@ -1302,7 +1302,7 @@ int decon_tui_protection(struct decon_device *decon, bool tui_en)
 		/* Blocking LPD */
 		decon_lpd_block_exit(decon);
 		mutex_lock(&decon->output_lock);
-		flush_kthread_worker(&decon->update_regs_worker);
+		kthread_flush_worker(&decon->update_regs_worker);
 
 		/* disable all the windows */
 		for (i = 0; i < decon->pdata->max_win; i++)
@@ -1472,7 +1472,7 @@ int decon_enable(struct decon_device *decon)
 	}
 
 	if ((decon->id == 0) && (decon->state != DECON_STATE_LPD_EXIT_REQ))
-		flush_kthread_worker(&decon->update_regs_worker);
+		kthread_flush_worker(&decon->update_regs_worker);
 #endif
 
 	if (decon->state != DECON_STATE_LPD_EXIT_REQ)
@@ -1703,7 +1703,7 @@ int decon_disable(struct decon_device *decon)
 		goto err;
 	}
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_reg_set_int(decon->id, &psr, DSI_MODE_SINGLE, 0);
 
@@ -4512,7 +4512,7 @@ windows_config:
 		list_add_tail(&regs->list, &decon->update_regs_list);
 		decon->update_regs_list_cnt++;
 		mutex_unlock(&decon->update_regs_list_lock);
-		queue_kthread_work(&decon->update_regs_worker,
+		kthread_queue_work(&decon->update_regs_worker,
 				&decon->update_regs_work);
 	}
 err:
@@ -4661,7 +4661,7 @@ int decon_doze_suspend(struct decon_device *decon)
 		ret = -EEXIST;
 		goto err;
 	}
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_to_psr_info(decon, &psr);
 	decon_reg_set_int(decon->id, &psr, decon->pdata->dsi_mode, 0);
@@ -5645,7 +5645,7 @@ static int decon_esd_panel_reset(struct decon_device *decon)
 	if (decon->pdata->psr_mode == DECON_MIPI_COMMAND_MODE)
 		decon->ignore_vsync = true;
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	/* stop output device (mipi-dsi or hdmi) */
 	ret = v4l2_subdev_call(decon->output_sd, video, s_stream, 0);
@@ -6180,7 +6180,7 @@ static int decon_probe(struct platform_device *pdev)
 #ifdef CONFIG_DECON_SYSTRACE
 	SYSTRACE_C_MARK( "update_regs_list", decon->update_regs_list_cnt);
 #endif
-	init_kthread_worker(&decon->update_regs_worker);
+	kthread_init_worker(&decon->update_regs_worker);
 
 	decon->update_regs_thread = kthread_run(kthread_worker_fn,
 			&decon->update_regs_worker, device_name);
@@ -6192,7 +6192,7 @@ static int decon_probe(struct platform_device *pdev)
 	}
 	param.sched_priority = 2;
 	sched_setscheduler_nocheck(decon->update_regs_thread, SCHED_FIFO, &param);
-	init_kthread_work(&decon->update_regs_work, decon_update_regs_handler);
+	kthread_init_work(&decon->update_regs_work, decon_update_regs_handler);
 
 	snprintf(device_name, MAX_NAME_SIZE, "decon%d-wb", decon->id);
 	decon->wb_timeline = sw_sync_timeline_create(device_name);

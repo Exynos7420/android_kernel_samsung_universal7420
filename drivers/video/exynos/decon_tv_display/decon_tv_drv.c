@@ -210,7 +210,7 @@ static int dex_disable(struct dex_device *dex)
 		}
 		dex_dbg("find remote pad %s\n", hdmi_sd->name);
 
-		flush_kthread_worker(&dex->update_worker);
+		kthread_flush_worker(&dex->update_worker);
 	}
 
 	dex_reg_streamoff(dex);
@@ -1271,7 +1271,7 @@ static int dex_set_win_config(struct dex_device *dex,
 			mutex_lock(&dex->update_list_lock);
 			list_add_tail(&regs->list, &dex->update_list);
 			mutex_unlock(&dex->update_list_lock);
-			queue_kthread_work(&dex->update_worker,
+			kthread_queue_work(&dex->update_worker,
 					&dex->update_work);
 		}
 	}
@@ -1370,7 +1370,7 @@ static int dex_release(struct fb_info *info, int user)
 
 	if (dex->n_streamer) {
 		dex_info("decon-tv stopped forcibly\n");
-		flush_kthread_worker(&dex->update_worker);
+		kthread_flush_worker(&dex->update_worker);
 #ifdef CONFIG_PM_RUNTIME
 		ret = pm_runtime_put_sync(dex->dev);
 		if (ret < 0)
@@ -2024,7 +2024,7 @@ static int dex_probe(struct platform_device *pdev)
 	/* init work thread for update registers */
 	INIT_LIST_HEAD(&dex->update_list);
 	mutex_init(&dex->update_list_lock);
-	init_kthread_worker(&dex->update_worker);
+	kthread_init_worker(&dex->update_worker);
 
 	dex->update_thread = kthread_run(kthread_worker_fn,
 			&dex->update_worker, DEX_DRIVER_NAME);
@@ -2034,7 +2034,7 @@ static int dex_probe(struct platform_device *pdev)
 		dex_err("failed to run update_regs thread\n");
 		goto fail_thread;
 	}
-	init_kthread_work(&dex->update_work, dex_update_handler);
+	kthread_init_work(&dex->update_work, dex_update_handler);
 
 	snprintf(device_name, MAX_NAME_SIZE, "decon-tv");
 	dex->timeline = sw_sync_timeline_create(device_name);

@@ -1110,7 +1110,7 @@ int decon_tui_protection(struct decon_device *decon, bool tui_en)
 		/* Blocking LPD */
 		decon_lpd_block_exit(decon);
 		mutex_lock(&decon->output_lock);
-		flush_kthread_worker(&decon->update_regs_worker);
+		kthread_flush_worker(&decon->update_regs_worker);
 
 		/* disable all the windows */
 		for (i = 0; i < decon->pdata->max_win; i++)
@@ -1612,7 +1612,7 @@ int __decon_enter_lpd(struct decon_device *decon)
 	dsim[0] = container_of(decon->output_sd, struct dsim_device, sd);
 	dsim[1] = container_of(decon->output_sd1, struct dsim_device, sd);
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_reg_set_int(decon->id, &psr, DSI_MODE_DUAL, 0);
 
@@ -1714,7 +1714,7 @@ int decon_disable_lpd(struct decon_device *decon)
 		goto err;
 	}
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_reg_set_int(decon->id, &psr, DSI_MODE_DUAL, 0);
 
@@ -1869,7 +1869,7 @@ int decon_disable(struct decon_device *decon)
 	}
 #endif
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_reg_set_int(decon->id, &psr, DSI_MODE_DUAL, 0);
 
@@ -3913,7 +3913,7 @@ static int decon_set_win_config(struct decon_device *decon,
 		mutex_lock(&decon->update_regs_list_lock);
 		list_add_tail(&regs->list, &decon->update_regs_list);
 		mutex_unlock(&decon->update_regs_list_lock);
-		queue_kthread_work(&decon->update_regs_worker,
+		kthread_queue_work(&decon->update_regs_worker,
 				&decon->update_regs_work);
 	}
 err:
@@ -4126,7 +4126,7 @@ static int decon_dual_dsi_disable(struct decon_device *decon, struct dual_blank_
 	}
 #endif
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	decon_reg_set_int(decon->id, &psr, DSI_MODE_DUAL, 0);
 
@@ -4347,7 +4347,7 @@ int decon_dual_dsi_blank(struct decon_device *decon, struct dual_blank_data *dat
 		decon->ignore_vsync = 1;
 	}
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 	
 	msleep(30);
 #if 0 
@@ -5381,7 +5381,7 @@ static int decon_esd_panel_reset(struct decon_device *decon)
 	if (decon->pdata->psr_mode == DECON_MIPI_COMMAND_MODE)
 		decon->ignore_vsync = true;
 
-	flush_kthread_worker(&decon->update_regs_worker);
+	kthread_flush_worker(&decon->update_regs_worker);
 
 	/* stop output device (mipi-dsi or hdmi) */
 	ret = v4l2_subdev_call(decon->output_sd, video, s_stream, 0);
@@ -5816,7 +5816,7 @@ static int decon_probe(struct platform_device *pdev)
 	/* init work thread for update registers */
 	INIT_LIST_HEAD(&decon->update_regs_list);
 	mutex_init(&decon->update_regs_list_lock);
-	init_kthread_worker(&decon->update_regs_worker);
+	kthread_init_worker(&decon->update_regs_worker);
 
 	decon->update_regs_thread = kthread_run(kthread_worker_fn,
 			&decon->update_regs_worker, device_name);
@@ -5826,7 +5826,7 @@ static int decon_probe(struct platform_device *pdev)
 		decon_err("failed to run update_regs thread\n");
 		goto fail_output_lock;
 	}
-	init_kthread_work(&decon->update_regs_work, decon_update_regs_handler);
+	kthread_init_work(&decon->update_regs_work, decon_update_regs_handler);
 
 	snprintf(device_name, MAX_NAME_SIZE, "decon%d-wb", decon->id);
 	decon->wb_timeline = sw_sync_timeline_create(device_name);
