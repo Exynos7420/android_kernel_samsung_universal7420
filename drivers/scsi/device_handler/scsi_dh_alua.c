@@ -846,7 +846,7 @@ static int alua_prep_fn(struct scsi_device *sdev, struct request *req)
 		 state != TPGS_STATE_NONOPTIMIZED &&
 		 state != TPGS_STATE_LBA_DEPENDENT) {
 		ret = BLKPREP_KILL;
-		req->cmd_flags |= REQ_QUIET;
+		req->rq_flags |= RQF_QUIET;
 	}
 	return ret;
 

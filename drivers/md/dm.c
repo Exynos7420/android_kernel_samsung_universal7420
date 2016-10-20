@@ -772,7 +772,7 @@ static void dm_unprep_request(struct request *rq)
 	struct request *clone = rq->special;
 
 	rq->special = NULL;
-	rq->cmd_flags &= ~REQ_DONTPREP;
+	rq->rq_flags &= ~RQF_DONTPREP;
 
 	free_rq_clone(clone);
 }
@@ -865,7 +865,7 @@ static void dm_softirq_done(struct request *rq)
 	struct request *clone = rq->completion_data;
 	struct dm_rq_target_io *tio = clone->end_io_data;
 
-	if (rq->cmd_flags & REQ_FAILED)
+	if (rq->rq_flags & RQF_FAILED)
 		mapped = false;
 
 	dm_done(clone, tio->error, mapped);
@@ -896,7 +896,7 @@ void dm_kill_unmapped_request(struct request *clone, int error)
 	struct dm_rq_target_io *tio = clone->end_io_data;
 	struct request *rq = tio->orig;
 
-	rq->cmd_flags |= REQ_FAILED;
+	rq->rq_flags |= RQF_FAILED;
 	dm_complete_request(clone, error);
 }
 EXPORT_SYMBOL_GPL(dm_kill_unmapped_request);
@@ -1369,7 +1369,7 @@ void dm_dispatch_request(struct request *rq)
 	int r;
 
 	if (blk_queue_io_stat(rq->q))
-		rq->cmd_flags |= REQ_IO_STAT;
+		rq->rq_flags |= RQF_IO_STAT;
 
 	rq->start_time = jiffies;
 	r = blk_insert_cloned_request(rq->q, rq);
@@ -1457,7 +1457,7 @@ static int dm_prep_fn(struct request_queue *q, struct request *rq)
 		return BLKPREP_DEFER;
 
 	rq->special = clone;
-	rq->cmd_flags |= REQ_DONTPREP;
+	rq->rq_flags |= RQF_DONTPREP;
 
 	return BLKPREP_OK;
 }
