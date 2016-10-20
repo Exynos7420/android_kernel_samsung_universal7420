@@ -129,12 +129,15 @@ struct bio {
 #define BIO_JMETA  10  /* bio contains metadata */
 #define BIO_JOURNAL_TAG_MASK   ((1UL << BIO_JOURNAL) | (1UL << BIO_JMETA))
 #endif
+#define BIO_THROTTLED	11	/* This bio has already been subjected to
+				 * throttling rules. Don't do it again.
+				 * block backport: 11, not 9 (Samsung BIO_JOURNAL/BIO_JMETA use 9/10) */
 
 /*
  * Flags starting here get preserved by bio_reset() - this includes
  * BVEC_POOL_IDX()
  */
-#define BIO_RESET_BITS	11  /* above BIO_JMETA (10), below BVEC_POOL_OFFSET (12) */
+#define BIO_RESET_BITS	12  /* above BIO_THROTTLED (11), = BVEC_POOL_OFFSET (12) */
 
 /*
  * We support 6 different bvec pools, the last one is magic in that it
@@ -151,6 +154,9 @@ struct bio {
 #define BVEC_POOL_BITS		(4)
 #define BVEC_POOL_OFFSET	(16 - BVEC_POOL_BITS)
 #define BVEC_POOL_IDX(bio)	((bio)->bi_flags >> BVEC_POOL_OFFSET)
+#if BIO_RESET_BITS > BVEC_POOL_OFFSET	/* block backport: Samsung bits 9/10 */
+#error "bio flags overlap the bvec pool index"
+#endif
 
 #endif /* CONFIG_BLOCK */
 
@@ -175,10 +181,6 @@ enum rq_flag_bits {
 	__REQ_PREFLUSH,		/* request for cache flush */
 	__REQ_KERNEL, 		/* direct IO to kernel pages */
 	__REQ_RAHEAD,		/* read ahead, can fail anytime */
-
-	/* bio only flags */
-	__REQ_THROTTLED,	/* This bio has already been subjected to
-				 * throttling rules. Don't do it again. */
 
 	/* request only flags */
 	__REQ_SORTED,		/* elevator knows about this request */
@@ -226,8 +228,6 @@ enum rq_flag_bits {
 	(REQ_NOMERGE | REQ_STARTED | REQ_SOFTBARRIER | REQ_PREFLUSH | REQ_FUA | REQ_FLUSH_SEQ)
 
 #define REQ_RAHEAD		(1ULL << __REQ_RAHEAD)
-#define REQ_THROTTLED		(1ULL << __REQ_THROTTLED)
-
 #define REQ_SORTED		(1ULL << __REQ_SORTED)
 #define REQ_SOFTBARRIER		(1ULL << __REQ_SOFTBARRIER)
 #define REQ_FUA			(1ULL << __REQ_FUA)
