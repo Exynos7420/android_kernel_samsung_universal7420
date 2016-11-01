@@ -259,7 +259,7 @@ void bch_btree_read(struct btree *b)
 	b->io_start_time = local_clock();
 
 	btree_bio_init(b);
-	b->bio->bi_rw	= REQ_META|READ_SYNC;
+	b->bio->bi_rw	= REQ_META;
 	b->bio->bi_iter.bi_size	= KEY_SIZE(&b->key) << 9;
 
 	bch_bio_map(b->bio, b->sets[0].data);
@@ -328,7 +328,7 @@ static void do_btree_write(struct btree *b)
 	i->csum		= btree_csum_set(b, i);
 
 	btree_bio_init(b);
-	b->bio->bi_rw	= REQ_META|WRITE_SYNC|REQ_FUA;
+	b->bio->bi_rw	= REQ_META|REQ_SYNC|REQ_FUA;
 	b->bio->bi_iter.bi_iter.bi_size	= set_blocks(i, b->c) * block_bytes(b->c);
 	bch_bio_map(b->bio, i);
 

@@ -385,7 +385,7 @@ static void submit_flushes(struct work_struct *ws)
 			bi->bi_end_io = md_end_flush;
 			bi->bi_private = rdev;
 			bi->bi_bdev = rdev->bdev;
-			bi->bi_opf = WRITE_FLUSH;
+			bi->bi_opf = REQ_PREFLUSH;
 			atomic_inc(&mddev->flush_pending);
 			submit_bio(bi);
 			rcu_read_lock();
@@ -755,7 +755,7 @@ void md_super_write(struct mddev *mddev, struct md_rdev *rdev,
 	bio_add_page(bio, page, size, 0);
 	bio->bi_private = rdev;
 	bio->bi_end_io = super_written;
-	bio->bi_opf = WRITE_FLUSH_FUA;
+	bio->bi_opf = (REQ_PREFLUSH | REQ_FUA);
 
 	atomic_inc(&mddev->pending_writes);
 	submit_bio(bio);

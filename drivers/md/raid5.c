@@ -555,7 +555,7 @@ static void ops_run_io(struct stripe_head *sh, struct stripe_head_state *s)
 		struct md_rdev *rdev, *rrdev = NULL;
 		if (test_and_clear_bit(R5_Wantwrite, &sh->dev[i].flags)) {
 			if (test_and_clear_bit(R5_WantFUA, &sh->dev[i].flags))
-				rw = WRITE_FUA;
+				rw = REQ_FUA;
 			else
 				rw = WRITE;
 			if (test_bit(R5_Discard, &sh->dev[i].flags))

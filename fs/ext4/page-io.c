@@ -351,7 +351,7 @@ void ext4_io_submit(struct ext4_io_submit *io)
 void ext4_io_submit_init(struct ext4_io_submit *io,
 			 struct writeback_control *wbc)
 {
-	io->io_op_flags = (wbc->sync_mode == WB_SYNC_ALL ?  WRITE_SYNC : 0);
+	io->io_op_flags = (wbc->sync_mode == WB_SYNC_ALL ?  REQ_SYNC : 0);
 	io->io_bio = NULL;
 	io->io_end = NULL;
 }

@@ -1366,7 +1366,7 @@ static int __write_node_page(struct page *page, bool atomic, bool *submitted,
 	}
 
 	if (atomic && !test_opt(sbi, NOBARRIER))
-		fio.op_flags |= WRITE_FLUSH_FUA;
+		fio.op_flags |= (REQ_PREFLUSH | REQ_FUA);
 
 	set_page_writeback(page);
 	fio.old_blkaddr = ni.blk_addr;

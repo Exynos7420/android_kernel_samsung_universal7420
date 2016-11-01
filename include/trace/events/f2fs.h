@@ -23,22 +23,21 @@
 		{ IPU,		"IN-PLACE" },				\
 		{ OPU,		"OUT-OF-PLACE" })
 
-#define F2FS_BIO_MASK(t)	(t & (READA | WRITE_FLUSH_FUA))
+#define F2FS_BIO_MASK(t)	(t & (REQ_OP_MASK | REQ_RAHEAD | REQ_PREFLUSH | REQ_FUA))
 #define F2FS_BIO_EXTRA_MASK(t)	(t & (REQ_META | REQ_PRIO))
 
 #define show_bio_type(op, op_flags)					\
 		show_bio_base((op|op_flags)), show_bio_extra((op|op_flags))
 
+/* block backport: 4.10 op/flag encoding (op in the low bits, no READ_SYNC/WRITE_* any more) */
 #define show_bio_base(type)						\
 	__print_symbolic(F2FS_BIO_MASK(type),				\
-		{ READ, 		"READ" },			\
-		{ READA, 		"READAHEAD" },			\
-		{ READ_SYNC, 		"READ_SYNC" },			\
-		{ WRITE, 		"WRITE" },			\
-		{ WRITE_SYNC, 		"WRITE_SYNC" },			\
-		{ WRITE_FLUSH,		"WRITE_FLUSH" },		\
-		{ WRITE_FUA, 		"WRITE_FUA" },			\
-		{ WRITE_FLUSH_FUA,	"WRITE_FLUSH_FUA" })
+		{ REQ_OP_READ,				"READ" },		\
+		{ REQ_OP_READ | REQ_RAHEAD,		"READAHEAD" },		\
+		{ REQ_OP_WRITE,				"WRITE" },		\
+		{ REQ_OP_WRITE | REQ_PREFLUSH,		"WRITE_FLUSH" },	\
+		{ REQ_OP_WRITE | REQ_FUA,		"WRITE_FUA" },		\
+		{ REQ_OP_WRITE | REQ_PREFLUSH | REQ_FUA, "WRITE_FLUSH_FUA" })
 
 #define show_bio_extra(type)						\
 	__print_symbolic(F2FS_BIO_EXTRA_MASK(type),			\

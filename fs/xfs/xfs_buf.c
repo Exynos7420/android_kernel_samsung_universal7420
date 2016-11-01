@@ -1345,7 +1345,7 @@ _xfs_buf_ioapply(
 
 	if (bp->b_flags & XBF_WRITE) {
 		if (bp->b_flags & XBF_SYNCIO)
-			rw = WRITE_SYNC;
+			rw = REQ_SYNC;
 		else
 			rw = WRITE;
 		if (bp->b_flags & XBF_FUA)
