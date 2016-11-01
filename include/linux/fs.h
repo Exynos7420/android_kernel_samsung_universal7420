@@ -149,11 +149,9 @@ typedef void (dio_iodone_t)(struct kiocb *iocb, loff_t offset,
  */
 #define CHECK_IOVEC_ONLY -1
 
+/* block backport: READ/WRITE now come from linux/kernel.h; 3.10 users keep these */
 #define RW_MASK			REQ_OP_WRITE
 #define RWA_MASK		REQ_RAHEAD
-
-#define READ			REQ_OP_READ
-#define WRITE			RW_MASK
 #define READA			RWA_MASK
 #define KERNEL_READ		(READ|REQ_KERNEL)
 #define KERNEL_WRITE		(WRITE|REQ_KERNEL)
@@ -2341,14 +2339,6 @@ static inline int bio_rw(struct bio *bio)
 		return WRITE;
 
 	return bio->bi_opf & RWA_MASK;
-}
-
-/*
- * return data direction, READ or WRITE
- */
-static inline int bio_data_dir(struct bio *bio)
-{
-	return op_is_write(bio_op(bio)) ? WRITE : READ;
 }
 
 extern void check_disk_size_change(struct gendisk *disk,
