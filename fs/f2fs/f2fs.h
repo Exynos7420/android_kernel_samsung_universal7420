@@ -125,7 +125,7 @@ struct f2fs_mount_info {
 static inline int wbc_to_write_flags(struct writeback_control *wbc)
 {
 	if (wbc->sync_mode == WB_SYNC_ALL)
-		return REQ_SYNC | REQ_NOIDLE;
+		return REQ_SYNC;
 	return 0;
 }
 
