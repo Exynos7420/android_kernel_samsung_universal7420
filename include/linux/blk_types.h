@@ -18,7 +18,6 @@ struct io_context;
 struct cgroup_subsys_state;
 typedef void (bio_end_io_t) (struct bio *);
 
-#ifdef CONFIG_BLOCK
 /*
  * main unit of I/O for the block layer and lower layers (ie drivers and
  * stacking drivers)
@@ -139,8 +138,6 @@ struct bio {
 #if BIO_RESET_BITS > BVEC_POOL_OFFSET	/* block backport: Samsung bits 9/10 */
 #error "bio flags overlap the bvec pool index"
 #endif
-
-#endif /* CONFIG_BLOCK */
 
 /*
  * Operations and flags common to the bio and request structures.
