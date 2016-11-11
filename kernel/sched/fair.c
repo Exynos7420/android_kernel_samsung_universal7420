@@ -3204,6 +3204,14 @@ enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	struct cfs_rq *cfs_rq;
 	struct sched_entity *se = &p->se;
 
+	/*
+	 * If in_iowait is set, the code below may not trigger any cpufreq
+	 * utilization updates, so do it here explicitly with the IOWAIT flag
+	 * passed (from "sched: backport cpufreq hooks from 4.9-rc4").
+	 */
+	if (p->in_iowait)
+		cpufreq_update_this_cpu(rq, SCHED_CPUFREQ_IOWAIT);
+
 	for_each_sched_entity(se) {
 		if (se->on_rq)
 			break;
@@ -3237,6 +3245,9 @@ enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	if (!se) {
 		update_rq_runnable_avg(rq, rq->nr_running);
 		inc_nr_running(rq);
+
+		/* tell schedutil about the new utilization (3.10 PELT) */
+		cpufreq_update_util(rq, 0);
 
 		/*
 		 * We want to potentially trigger a freq switch
@@ -3308,6 +3319,8 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	if (!se) {
 		dec_nr_running(rq);
 		update_rq_runnable_avg(rq, 1);
+
+		cpufreq_update_util(rq, 0);
 
 		/*
 		 * We want to potentially trigger a freq switch
@@ -8394,6 +8407,7 @@ static void task_tick_fair(struct rq *rq, struct task_struct *curr, int queued)
 
 	update_rq_runnable_avg(rq, 1);
 	hp_event_update_rq_load(rq->cpu);
+	cpufreq_update_util(rq, 0);
 }
 
 /*
