@@ -890,6 +890,8 @@ struct sched_capacity_reqs {
 
 extern int __weak arch_sd_sibiling_asym_packing(void);
 
+extern int arch_asym_cpu_priority(int cpu);
+
 struct sched_domain_attr {
 	int relax_domain_level;
 };
