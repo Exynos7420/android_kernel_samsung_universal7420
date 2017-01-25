@@ -2863,6 +2863,8 @@ static int blk_mq_queue_reinit_notify(struct notifier_block *nb,
 
 static int __init blk_mq_init(void)
 {
+	blk_mq_debugfs_init();
+
 	register_hotcpu_notifier(&blk_mq_hctx_dead_nb);
 
 	hotcpu_notifier(blk_mq_queue_reinit_notify, 1);
