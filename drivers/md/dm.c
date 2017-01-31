@@ -750,7 +750,7 @@ static void dm_end_request(struct request *clone, int error)
 	struct request *rq = tio->orig;
 
 	/* block backport: scsi_request split (4.11), no BLOCK_PC cmd/sense on struct request */
-	if (rq->cmd_type == REQ_TYPE_BLOCK_PC)
+	if (blk_rq_is_scsi(rq))
 		rq->errors = clone->errors;
 
 	free_rq_clone(clone);
