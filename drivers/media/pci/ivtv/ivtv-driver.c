@@ -60,6 +60,7 @@
 #include <media/saa7115.h>
 #include <media/v4l2-chip-ident.h>
 #include "tuner-xc2028.h"
+#include <uapi/linux/sched/types.h>
 
 /* If you have already X v4l cards, then set this to X. This way
    the device numbers stay matched. Example: you have a WinTV card
