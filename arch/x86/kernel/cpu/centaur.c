@@ -3,6 +3,7 @@
 #include <linux/init.h>
 
 #include <asm/processor.h>
+#include <linux/sched/clock.h>
 #include <asm/e820.h>
 #include <asm/mtrr.h>
 #include <asm/msr.h>

@@ -42,6 +42,7 @@
 #include <linux/compat.h>
 #include <linux/bpf.h>
 #include <linux/filter.h>
+#include <linux/sched/clock.h>
 
 #include "internal.h"
 

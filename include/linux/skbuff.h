@@ -42,6 +42,7 @@
 #include <linux/dma-mapping.h>
 #include <linux/netdev_features.h>
 #include <net/flow_keys.h>
+#include <linux/sched/clock.h>
 #include <linux/if_packet.h>
 
 /* Don't change this without changing skb_csum_unnecessary! */

@@ -9,6 +9,7 @@
 #include <linux/timer.h>
 #include <asm/pci-direct.h>
 #include <asm/tsc.h>
+#include <linux/sched/clock.h>
 
 #include "cpu.h"
 

@@ -19,6 +19,7 @@ struct dirty_io {
 	struct cached_dev	*dc;
 	struct bio		bio;
 };
+#include <linux/sched/clock.h>
 
 /* Rate limiting */
 

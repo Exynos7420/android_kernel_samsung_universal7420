@@ -18,6 +18,7 @@
 #include <linux/interrupt.h>
 #include <linux/of_irq.h>
 #include <linux/io.h>
+#include <linux/sched/clock.h>
 #include <linux/sched_clock.h>
 
 #include <asm/arch_timer.h>

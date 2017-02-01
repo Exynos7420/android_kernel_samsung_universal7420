@@ -66,6 +66,7 @@
 #include <linux/percpu.h>
 #include <linux/ktime.h>
 #include <linux/sched.h>
+#include <linux/sched/clock.h>
 
 /*
  * Scheduler clock - returns current time in nanosec units.
