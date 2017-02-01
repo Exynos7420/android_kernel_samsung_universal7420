@@ -11,6 +11,7 @@
 #include <linux/stop_machine.h>
 #include <linux/irq_work.h>
 #include <linux/tick.h>
+#include <linux/slab.h>
 
 #include "cpupri.h"
 #include "cpudeadline.h"
@@ -222,7 +223,7 @@ bool __dl_overflow(struct dl_bw *dl_b, int cpus, u64 old_bw, u64 new_bw)
 	       dl_b->bw * cpus < dl_b->total_bw - old_bw + new_bw;
 }
 
-extern struct mutex sched_domains_mutex;
+extern void init_dl_bw(struct dl_bw *dl_b);
 
 #ifdef CONFIG_CGROUP_SCHED
 
@@ -584,6 +585,13 @@ struct root_domain {
 };
 
 extern struct root_domain def_root_domain;
+extern struct mutex sched_domains_mutex;
+extern cpumask_var_t fallback_doms;
+extern cpumask_var_t sched_domains_tmpmask;
+
+extern void init_defrootdomain(void);
+extern int init_sched_domains(const struct cpumask *cpu_map);
+extern void rq_attach_root(struct rq *rq, struct root_domain *rd);
 
 #endif /* CONFIG_SMP */
 
@@ -886,6 +894,15 @@ extern enum numa_topology_type sched_numa_topology_type;
 extern int sched_max_numa_distance;
 extern bool find_numa_distance(int distance);
 #endif
+
+#ifdef CONFIG_NUMA
+extern void sched_init_numa(void);
+#else
+static inline void sched_init_numa(void) { }
+#endif
+/* 3.10 hotplug: the NUMA masks are kept up to date from a CPU notifier */
+extern int sched_domains_numa_masks_update(struct notifier_block *nfb,
+					   unsigned long action, void *hcpu);
 
 #ifdef CONFIG_SMP
 
@@ -1780,6 +1797,9 @@ static inline void double_rq_unlock(struct rq *rq1, struct rq *rq2)
 	else
 		__release(rq2->lock);
 }
+
+extern void set_rq_online (struct rq *rq);
+extern void set_rq_offline(struct rq *rq);
 
 #else /* CONFIG_SMP */
 
