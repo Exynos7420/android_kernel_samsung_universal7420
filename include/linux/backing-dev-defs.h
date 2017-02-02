@@ -10,6 +10,7 @@
 #include <linux/flex_proportions.h>
 #include <linux/timer.h>
 #include <linux/workqueue.h>
+#include <linux/kref.h>
 
 struct page;
 struct device;
@@ -138,6 +139,8 @@ struct backing_dev_info {
 	void *congested_data;	/* Pointer to aux data for congested func */
 
 	char *name;
+
+	struct kref refcnt;	/* Reference counter for the structure */
 
 	/* approximate write throttle statistics - updated at each throttling */
 	unsigned long last_thresh;  /* global/bdi thresh at the last throttle */
