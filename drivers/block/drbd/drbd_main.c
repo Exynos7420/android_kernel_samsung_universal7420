@@ -2362,7 +2362,7 @@ static int drbd_congested(void *congested_data, int bdi_bits)
 
 	if (get_ldev(mdev)) {
 		q = bdev_get_queue(mdev->ldev->backing_bdev);
-		r = bdi_congested(&q->backing_dev_info, bdi_bits);
+		r = bdi_congested(q->backing_dev_info, bdi_bits);
 		put_ldev(mdev);
 		if (r)
 			reason = 'b';
@@ -2657,8 +2657,8 @@ enum drbd_ret_code conn_new_minor(struct drbd_tconn *tconn, unsigned int minor, 
 	/* we have no partitions. we contain only ourselves. */
 	mdev->this_bdev->bd_contains = mdev->this_bdev;
 
-	q->backing_dev_info.congested_fn = drbd_congested;
-	q->backing_dev_info.congested_data = mdev;
+	q->backing_dev_info->congested_fn = drbd_congested;
+	q->backing_dev_info->congested_data = mdev;
 
 	blk_queue_make_request(q, drbd_make_request);
 	blk_queue_flush(q, REQ_PREFLUSH | REQ_FUA);

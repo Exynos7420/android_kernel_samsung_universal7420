@@ -1570,7 +1570,7 @@ static int pool_is_congested(struct dm_target_callbacks *cb, int bdi_bits)
 
 	if (!r) {
 		struct request_queue *q = bdev_get_queue(pt->data_dev->bdev);
-		r = bdi_congested(&q->backing_dev_info, bdi_bits);
+		r = bdi_congested(q->backing_dev_info, bdi_bits);
 	}
 
 	return r;

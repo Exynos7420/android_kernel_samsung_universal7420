@@ -170,7 +170,7 @@ static int multipath_congested(void *data, int bits)
 		if (rdev && !test_bit(Faulty, &rdev->flags)) {
 			struct request_queue *q = bdev_get_queue(rdev->bdev);
 
-			ret |= bdi_congested(&q->backing_dev_info, bits);
+			ret |= bdi_congested(q->backing_dev_info, bits);
 			/* Just like multipath_map, we just check the
 			 * first available device
 			 */
@@ -473,8 +473,8 @@ static int multipath_run (struct mddev *mddev)
 	 */
 	md_set_array_sectors(mddev, multipath_size(mddev, 0, 0));
 
-	mddev->queue->backing_dev_info.congested_fn = multipath_congested;
-	mddev->queue->backing_dev_info.congested_data = mddev;
+	mddev->queue->backing_dev_info->congested_fn = multipath_congested;
+	mddev->queue->backing_dev_info->congested_data = mddev;
 
 	if (md_integrity_register(mddev))
 		goto out_free_conf;

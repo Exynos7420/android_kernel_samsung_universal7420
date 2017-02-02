@@ -1613,7 +1613,7 @@ static int dm_any_congested(void *congested_data, int bdi_bits)
 			 * the query about congestion status of request_queue
 			 */
 			if (dm_request_based(md))
-				r = md->queue->backing_dev_info.wb.state &
+				r = md->queue->backing_dev_info->wb.state &
 				    bdi_bits;
 			else
 				r = dm_table_any_congested(map, bdi_bits);
@@ -1692,8 +1692,8 @@ static void dm_init_md_queue(struct mapped_device *md)
 	queue_flag_clear_unlocked(QUEUE_FLAG_STACKABLE, md->queue);
 
 	md->queue->queuedata = md;
-	md->queue->backing_dev_info.congested_fn = dm_any_congested;
-	md->queue->backing_dev_info.congested_data = md;
+	md->queue->backing_dev_info->congested_fn = dm_any_congested;
+	md->queue->backing_dev_info->congested_data = md;
 	blk_queue_make_request(md->queue, dm_request);
 	blk_queue_bounce_limit(md->queue, BLK_BOUNCE_ANY);
 }

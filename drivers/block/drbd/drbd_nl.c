@@ -1045,11 +1045,11 @@ static void drbd_setup_queue_param(struct drbd_conf *mdev, unsigned int max_bio_
 
 		blk_queue_stack_limits(q, b);
 
-		if (q->backing_dev_info.ra_pages != b->backing_dev_info.ra_pages) {
+		if (q->backing_dev_info->ra_pages != b->backing_dev_info.ra_pages) {
 			dev_info(DEV, "Adjusting my ra_pages to backing device's (%lu -> %lu)\n",
-				 q->backing_dev_info.ra_pages,
+				 q->backing_dev_info->ra_pages,
 				 b->backing_dev_info.ra_pages);
-			q->backing_dev_info.ra_pages = b->backing_dev_info.ra_pages;
+			q->backing_dev_info->ra_pages = b->backing_dev_info.ra_pages;
 		}
 		put_ldev(mdev);
 	}
