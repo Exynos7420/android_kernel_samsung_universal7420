@@ -32,6 +32,7 @@
 #include <linux/sched/debug.h>
 #include <linux/sched/task_stack.h>
 #include <linux/syscalls.h>
+#include <linux/mm_types.h>
 
 #include <asm/arch_timer.h>
 #include <asm/atomic.h>

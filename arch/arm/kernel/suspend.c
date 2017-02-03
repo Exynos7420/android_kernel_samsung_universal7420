@@ -1,4 +1,5 @@
 #include <linux/init.h>
+#include <linux/mm_types.h>
 
 #include <asm/idmap.h>
 #include <asm/pgalloc.h>

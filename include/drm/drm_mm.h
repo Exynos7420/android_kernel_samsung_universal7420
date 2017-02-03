@@ -36,6 +36,7 @@
 /*
  * Generic range manager structs
  */
+#include <linux/mm_types.h>
 #include <linux/list.h>
 #ifdef CONFIG_DEBUG_FS
 #include <linux/seq_file.h>
