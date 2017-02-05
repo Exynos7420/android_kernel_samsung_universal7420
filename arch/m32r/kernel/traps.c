@@ -16,6 +16,7 @@
 #include <linux/ptrace.h>
 #include <linux/sched/debug.h>
 #include <linux/mm.h>
+#include <linux/cpu.h>
 #include <asm/page.h>
 #include <asm/processor.h>
 
