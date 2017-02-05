@@ -56,6 +56,7 @@
 #include <linux/syscalls.h>
 #include <linux/mount.h>
 #include <asm/uaccess.h>
+#include <linux/sched/cputime.h>
 #include <asm/div64.h>
 #include <linux/blkdev.h> /* sector_div */
 #include <linux/pid_namespace.h>
