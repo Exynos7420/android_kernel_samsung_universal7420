@@ -4874,7 +4874,7 @@ find_idlest_group(struct sched_domain *sd, struct task_struct *p,
 
 		/* Skip over this group if it has no CPUs allowed */
 		if (!cpumask_intersects(sched_group_cpus(group),
-					tsk_cpus_allowed(p)))
+					&p->cpus_allowed))
 			continue;
 
 		local_group = cpumask_test_cpu(this_cpu,
@@ -4994,7 +4994,7 @@ find_idlest_cpu(struct sched_group *group, struct task_struct *p, int this_cpu)
 		return cpumask_first(sched_group_cpus(group));
 
 	/* Traverse only the allowed CPUs */
-	for_each_cpu_and(i, sched_group_cpus(group), tsk_cpus_allowed(p)) {
+	for_each_cpu_and(i, sched_group_cpus(group), &p->cpus_allowed) {
 		if (idle_cpu(i)) {
 			struct rq *rq = cpu_rq(i);
 			struct cpuidle_state *idle = idle_get_state(rq);
@@ -5133,7 +5133,7 @@ static int select_idle_core(struct task_struct *p, struct sched_domain *sd, int 
 	if (!test_idle_cores(target, false))
 		return -1;
 
-	cpumask_and(cpus, sched_domain_span(sd), tsk_cpus_allowed(p));
+	cpumask_and(cpus, sched_domain_span(sd), &p->cpus_allowed);
 
 	for_each_cpu_wrap(core, cpus, target, wrap) {
 		bool idle = true;
@@ -5167,7 +5167,7 @@ static int select_idle_smt(struct task_struct *p, struct sched_domain *sd, int t
 		return -1;
 
 	for_each_cpu(cpu, cpu_smt_mask(target)) {
-		if (!cpumask_test_cpu(cpu, tsk_cpus_allowed(p)))
+		if (!cpumask_test_cpu(cpu, &p->cpus_allowed))
 			continue;
 		if (idle_cpu(cpu))
 			return cpu;
@@ -5219,7 +5219,7 @@ static int select_idle_cpu(struct task_struct *p, struct sched_domain *sd, int t
 	time = local_clock();
 
 	for_each_cpu_wrap(cpu, sched_domain_span(sd), target, wrap) {
-		if (!cpumask_test_cpu(cpu, tsk_cpus_allowed(p)))
+		if (!cpumask_test_cpu(cpu, &p->cpus_allowed))
 			continue;
 		if (idle_cpu(cpu))
 			break;
@@ -5331,7 +5331,7 @@ static int find_idle_target(struct task_struct *p)
 	if (sched_feat(EAS_IDLE_PREV)) {
 		int prev = task_cpu(p);
 
-		if (cpu_online(prev) && cpumask_test_cpu(prev, tsk_cpus_allowed(p)) &&
+		if (cpu_online(prev) && cpumask_test_cpu(prev, &p->cpus_allowed) &&
 		    idle_cpu(prev) &&
 		    max(min_util, cpu_util(prev) + task_util(p)) <= capacity_orig_of(prev))
 			return prev;
@@ -5342,7 +5342,7 @@ static int find_idle_target(struct task_struct *p)
 
 		i = sched_feat(EAS_IDLE_LITTLE_FIRST) ? n : nr_cpu_ids - 1 - n;
 
-		if (!cpu_online(i) || !cpumask_test_cpu(i, tsk_cpus_allowed(p)))
+		if (!cpu_online(i) || !cpumask_test_cpu(i, &p->cpus_allowed))
 			continue;
 
 		capacity_orig = capacity_orig_of(i);
@@ -5447,11 +5447,11 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 		int prev = task_cpu(p);
 
 		if (cpumask_test_cpu(prev, sched_group_cpus(sg_target)) &&
-		    cpumask_test_cpu(prev, tsk_cpus_allowed(p)) && idle_cpu(prev) &&
+		    cpumask_test_cpu(prev, &p->cpus_allowed) && idle_cpu(prev) &&
 		    cpu_util(prev) + task_util_boosted <= capacity_orig_of(prev))
 			return prev;
 
-		for_each_cpu_and(i, tsk_cpus_allowed(p), sched_group_cpus(sg_target)) {
+		for_each_cpu_and(i, &p->cpus_allowed, sched_group_cpus(sg_target)) {
 			if (idle_cpu(i) &&
 			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
 				target_cpu = i;
@@ -5463,7 +5463,7 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 
 	/* Find cpu with sufficient capacity */
 	if (!idle_found)
-	for_each_cpu_and(i, tsk_cpus_allowed(p), sched_group_cpus(sg_target)) {
+	for_each_cpu_and(i, &p->cpus_allowed, sched_group_cpus(sg_target)) {
 		/*
 		 * p's blocked utilization is still accounted for on prev_cpu
 		 * so prev_cpu will receive a negative bias due to the double
@@ -5495,7 +5495,7 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 	 * and the task fits there, use it rather than queueing behind work.
 	 */
 	if (sched_feat(EAS_WAKE_SPREAD) && !idle_found && !idle_cpu(target_cpu)) {
-		for_each_cpu(i, tsk_cpus_allowed(p)) {
+		for_each_cpu(i, &p->cpus_allowed) {
 			if (cpu_online(i) && idle_cpu(i) &&
 			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
 				return i;
@@ -5601,7 +5601,7 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 	if (sd_flag & SD_BALANCE_WAKE) {
 		record_wakee(p);
 		want_affine = !wake_wide(p) && !wake_cap(p, cpu, prev_cpu)
-			      && cpumask_test_cpu(cpu, tsk_cpus_allowed(p));
+			      && cpumask_test_cpu(cpu, &p->cpus_allowed);
 	}
 
 	rcu_read_lock();
@@ -6334,7 +6334,7 @@ int can_migrate_task(struct task_struct *p, struct lb_env *env)
 	if (throttled_lb_pair(task_group(p), env->src_cpu, env->dst_cpu))
 		return 0;
 
-	if (!cpumask_test_cpu(env->dst_cpu, tsk_cpus_allowed(p))) {
+	if (!cpumask_test_cpu(env->dst_cpu, &p->cpus_allowed)) {
 		int cpu;
 
 		schedstat_inc(p->se.statistics.nr_failed_migrations_affine);
@@ -6354,7 +6354,7 @@ int can_migrate_task(struct task_struct *p, struct lb_env *env)
 
 		/* Prevent to re-select dst_cpu via env's cpus */
 		for_each_cpu_and(cpu, env->dst_grpmask, env->cpus) {
-			if (cpumask_test_cpu(cpu, tsk_cpus_allowed(p))) {
+			if (cpumask_test_cpu(cpu, &p->cpus_allowed)) {
 				env->flags |= LBF_DST_PINNED;
 				env->new_dst_cpu = cpu;
 				break;
@@ -6886,7 +6886,7 @@ check_cpu_capacity(struct rq *rq, struct sched_domain *sd)
 
 /*
  * Group imbalance indicates (and tries to solve) the problem where balancing
- * groups is inadequate due to tsk_cpus_allowed() constraints.
+ * groups is inadequate due to ->cpus_allowed constraints.
  *
  * Imagine a situation of two groups of 4 cpus each and 4 tasks each with a
  * cpumask covering 1 cpu of the first group and 3 cpus of the second group.
@@ -7834,7 +7834,7 @@ more_balance:
 			 * moved to this_cpu
 			 */
 			if (!cpumask_test_cpu(this_cpu,
-					tsk_cpus_allowed(busiest->curr))) {
+					&busiest->curr->cpus_allowed)) {
 				raw_spin_unlock_irqrestore(&busiest->lock,
 							    flags);
 				env.flags |= LBF_ALL_PINNED;
