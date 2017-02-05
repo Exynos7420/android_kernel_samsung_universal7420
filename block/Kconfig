@@ -209,4 +209,9 @@ config BLK_MQ_PCI
 	# block backport: needs pci_irq_get_affinity(), absent here
 	default n
 
+config BLK_MQ_VIRTIO
+	bool
+	depends on BLOCK && VIRTIO
+	default y
+
 source block/Kconfig.iosched
