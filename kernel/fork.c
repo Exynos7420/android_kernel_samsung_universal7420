@@ -15,6 +15,7 @@
 #include <linux/slab.h>
 #include <linux/sched/mm.h>
 #include <linux/sched/numa_balancing.h>
+#include <linux/sched/stat.h>
 #include <linux/init.h>
 #include <linux/unistd.h>
 #include <linux/module.h>
