@@ -18,6 +18,7 @@
  * 02110-1301, USA.
  */
 
+#include <linux/sched/task_stack.h>
 #include <linux/kdebug.h>
 #include <linux/kgdb.h>
 

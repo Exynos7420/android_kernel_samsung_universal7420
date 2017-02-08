@@ -35,6 +35,7 @@
 #include <linux/cpu.h>
 #include <linux/hyperv.h>
 #include <linux/kernel_stat.h>
+#include <linux/sched/task_stack.h>
 #include <asm/hyperv.h>
 #include <asm/hypervisor.h>
 #include <asm/mshyperv.h>

@@ -35,6 +35,7 @@
 #include <linux/coredump.h>
 #include <linux/sched.h>
 #include <asm/uaccess.h>
+#include <linux/sched/task_stack.h>
 #include <asm/param.h>
 #include <asm/page.h>
 

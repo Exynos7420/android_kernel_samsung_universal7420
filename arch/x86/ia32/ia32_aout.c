@@ -25,6 +25,7 @@
 #include <linux/personality.h>
 #include <linux/init.h>
 #include <linux/jiffies.h>
+#include <linux/sched/task_stack.h>
 
 #include <asm/uaccess.h>
 #include <asm/pgalloc.h>
