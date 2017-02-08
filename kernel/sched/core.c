@@ -27,6 +27,7 @@
  */
 #include <linux/sched/clock.h>
 #include <uapi/linux/sched/types.h>
+#include <linux/sched/hotplug.h>
 
 #include <linux/mm.h>
 #include <linux/module.h>

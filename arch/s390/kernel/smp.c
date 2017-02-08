@@ -30,6 +30,7 @@
 #include <linux/irqflags.h>
 #include <linux/cpu.h>
 #include <linux/slab.h>
+#include <linux/sched/hotplug.h>
 #include <linux/crash_dump.h>
 #include <asm/asm-offsets.h>
 #include <asm/switch_to.h>

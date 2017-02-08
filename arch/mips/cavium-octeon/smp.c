@@ -13,6 +13,7 @@
 #include <linux/kernel_stat.h>
 #include <linux/sched.h>
 #include <linux/module.h>
+#include <linux/sched/hotplug.h>
 
 #include <asm/mmu_context.h>
 #include <asm/time.h>
