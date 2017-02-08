@@ -74,6 +74,7 @@
 #include <linux/ptrace.h>
 #include <linux/blkdev.h>
 #include <linux/elevator.h>
+#include <linux/sched/task.h>
 #include <linux/random.h>
 #include <linux/sched_clock.h>
 #include <linux/proc_ns.h>
