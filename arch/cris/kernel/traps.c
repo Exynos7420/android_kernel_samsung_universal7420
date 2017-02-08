@@ -14,6 +14,7 @@
 
 #include <linux/init.h>
 #include <linux/module.h>
+#include <linux/sched/debug.h>
 
 #include <asm/pgtable.h>
 #include <asm/uaccess.h>

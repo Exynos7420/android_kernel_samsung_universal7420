@@ -16,6 +16,7 @@
 
 #include <asm/asm-offsets.h>
 #include <linux/sched.h>
+#include <linux/sched/debug.h>
 
 struct task_struct *__sched
 __switch_to(struct task_struct *prev_task, struct task_struct *next_task)

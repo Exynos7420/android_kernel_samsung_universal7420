@@ -13,6 +13,7 @@
 #include <linux/ptrace.h>
 #include <linux/module.h>
 #include <linux/sched.h>
+#include <linux/sched/debug.h>
 #include <asm/processor.h>
 #include <asm/debug.h>
 #include <asm/ipl.h>
