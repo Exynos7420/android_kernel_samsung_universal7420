@@ -19,6 +19,7 @@
 
 #include <linux/cpufreq.h>
 #include <linux/kobject.h>
+#include <linux/sched/cpufreq.h>
 #include <linux/mutex.h>
 #include <linux/workqueue.h>
 #include <linux/sysfs.h>

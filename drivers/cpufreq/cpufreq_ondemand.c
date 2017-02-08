@@ -25,6 +25,7 @@
 #include <linux/tick.h>
 #include <linux/types.h>
 #include <linux/cpu.h>
+#include <linux/sched/cpufreq.h>
 
 #include "cpufreq_governor.h"
 
