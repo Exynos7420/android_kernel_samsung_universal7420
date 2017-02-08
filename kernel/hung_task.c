@@ -15,6 +15,7 @@
 #include <linux/lockdep.h>
 #include <linux/export.h>
 #include <linux/sysctl.h>
+#include <linux/sched/signal.h>
 
 /*
  * The number of tasks checked:
