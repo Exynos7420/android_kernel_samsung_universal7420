@@ -39,6 +39,7 @@
 #include <linux/inetdevice.h>
 #include <linux/rtnetlink.h>
 #include <linux/if_vlan.h>
+#include <linux/sched/mm.h>
 
 #include <rdma/ib_smi.h>
 #include <rdma/ib_user_verbs.h>

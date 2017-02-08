@@ -38,6 +38,7 @@
 #include <linux/gfp.h>
 #include <linux/balloon_compaction.h>
 #include <linux/ptrace.h>
+#include <linux/sched/mm.h>
 
 #include <asm/tlbflush.h>
 
