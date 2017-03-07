@@ -638,6 +638,7 @@ static enum hrtimer_restart dl_task_timer(struct hrtimer *timer)
 		rq_unpin_lock(rq, &rf);
 		rq = dl_task_offline_migration(rq, p);
 		rq_pin_lock(rq, &rf);
+		update_rq_clock(rq);
 
 		/*
 		 * Now that the task has been migrated to the new RQ and we
