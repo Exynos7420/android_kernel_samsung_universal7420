@@ -1194,10 +1194,12 @@ static int create_device(struct zram *zram, int device_id)
 	 * size.  So we can't ensure that all discarded logical blocks are
 	 * zeroed.
 	 */
-	if (ZRAM_LOGICAL_BLOCK_SIZE == PAGE_SIZE)
-		zram->disk->queue->limits.discard_zeroes_data = 1;
-	else
-		zram->disk->queue->limits.discard_zeroes_data = 0;
+	/*
+	 * block backport: discard_zeroes_data is gone (4.12). Mainline then
+	 * advertises REQ_OP_WRITE_ZEROES here, but this zram backport's
+	 * make_request only handles REQ_OP_DISCARD, so no write-zeroes limit
+	 * is set (blkdev_issue_zeroout() falls back to writing zero pages).
+	 */
 	queue_flag_set_unlocked(QUEUE_FLAG_DISCARD, zram->disk->queue);
 
 	disk_to_dev(zram->disk)->groups = zram_disk_attr_groups;
