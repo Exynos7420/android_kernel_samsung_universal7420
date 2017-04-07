@@ -121,7 +121,8 @@ struct bio {
 #define BIO_THROTTLED	11	/* This bio has already been subjected to
 				 * throttling rules. Don't do it again.
 				 * block backport: 11, not 9 (Samsung BIO_JOURNAL/BIO_JMETA use 9/10) */
-
+#define BIO_TRACE_COMPLETION 12	/* bio_endio() should trace the final completion
+				 * of this bio. block backport: 12, not 10 */
 /* See BVEC_POOL_OFFSET below before adding new flags */
 
 /*
@@ -148,7 +149,7 @@ struct bio {
  * only BVEC_POOL_IDX()
  */
 #define BIO_RESET_BITS	BVEC_POOL_OFFSET
-#if BIO_THROTTLED >= BVEC_POOL_OFFSET	/* block backport: Samsung bits 9/10 moved THROTTLED to 11 */
+#if BIO_TRACE_COMPLETION >= BVEC_POOL_OFFSET	/* block backport: Samsung bits 9/10 moved THROTTLED/TRACE_COMPLETION to 11/12 */
 #error "bio flags overlap the bvec pool index"
 #endif
 
