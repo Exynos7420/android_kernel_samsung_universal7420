@@ -1309,7 +1309,7 @@ static void sg_rq_end_io(struct request *rq, int uptodate)
 		printk(KERN_INFO "sg_rq_end_io: device detached\n");
 
 	sense = req->sense;
-	result = rq->errors;
+	result = req->result;
 	resid = req->resid_len;
 
 	SCSI_LOG_TIMEOUT(4, printk("sg_cmd_done: %s, pack_id=%d, res=0x%x\n",
