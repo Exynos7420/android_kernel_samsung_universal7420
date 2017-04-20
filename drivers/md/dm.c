@@ -748,9 +748,6 @@ static void dm_end_request(struct request *clone, int error)
 	struct mapped_device *md = tio->md;
 	struct request *rq = tio->orig;
 
-	/* block backport: scsi_request split (4.11), no BLOCK_PC cmd/sense on struct request */
-	if (blk_rq_is_scsi(rq))
-		rq->errors = clone->errors;
 
 	free_rq_clone(clone);
 	blk_end_request_all(rq, error);
