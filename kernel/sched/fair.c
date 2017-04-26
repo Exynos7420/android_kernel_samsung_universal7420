@@ -1613,12 +1613,12 @@ ___update_load_avg(u64 now, int cpu, struct sched_avg *sa,
 	/*
 	 * Step 2: update *_avg.
 	 */
-	sa->load_avg = div_u64(sa->load_sum, LOAD_AVG_MAX);
+	sa->load_avg = div_u64(sa->load_sum, LOAD_AVG_MAX - 1024 + sa->period_contrib);
 	if (cfs_rq) {
 		cfs_rq->runnable_load_avg =
-			div_u64(cfs_rq->runnable_load_sum, LOAD_AVG_MAX);
+			div_u64(cfs_rq->runnable_load_sum, LOAD_AVG_MAX - 1024 + sa->period_contrib);
 	}
-	sa->util_avg = sa->util_sum / LOAD_AVG_MAX;
+	sa->util_avg = sa->util_sum / (LOAD_AVG_MAX - 1024 + sa->period_contrib);
 
 	return 1;
 }
@@ -2062,7 +2062,8 @@ static inline void update_entity_load_ratio(struct sched_entity *se)
 		return;
 
 	ratio = div_u64(se->avg.load_sum, max_t(u32, weight, 1));
-	ratio = (ratio << SCHED_CAPACITY_SHIFT) / LOAD_AVG_MAX;
+	ratio = (ratio << SCHED_CAPACITY_SHIFT) /
+		(LOAD_AVG_MAX - 1024 + se->avg.period_contrib);
 	se->avg.load_avg_ratio = min_t(u64, ratio, SCHED_CAPACITY_SCALE);
 	if (se->on_rq)
 		rq_of(cfs_rq_of(se))->load_avg_ratio +=
