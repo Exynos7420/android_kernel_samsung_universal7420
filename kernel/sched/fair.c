@@ -4286,7 +4286,7 @@ unsigned long group_max_util(struct energy_env *eenv)
 	int i, delta;
 	unsigned long max_util = 0;
 
-	for_each_cpu(i, sched_group_cpus(eenv->sg_cap)) {
+	for_each_cpu(i, sched_group_span(eenv->sg_cap)) {
 		delta = calc_util_delta(eenv, i);
 		max_util = max(max_util, __cpu_util(i, delta));
 	}
@@ -4310,7 +4310,7 @@ long group_norm_util(struct energy_env *eenv, struct sched_group *sg)
 	unsigned long util_sum = 0;
 	unsigned long capacity = sg->sge->cap_states[eenv->cap_idx].cap;
 
-	for_each_cpu(i, sched_group_cpus(sg)) {
+	for_each_cpu(i, sched_group_span(sg)) {
 		delta = calc_util_delta(eenv, i);
 		util_sum += __cpu_norm_util(i, capacity, delta);
 	}
@@ -4355,7 +4355,7 @@ static int sched_group_energy(struct energy_env *eenv)
 
 	WARN_ON(!eenv->sg_top->sge);
 
-	cpumask_copy(&visit_cpus, sched_group_cpus(eenv->sg_top));
+	cpumask_copy(&visit_cpus, sched_group_span(eenv->sg_top));
 
 	while (!cpumask_empty(&visit_cpus)) {
 		struct sched_group *sg_shared_cap = NULL;
@@ -4400,13 +4400,13 @@ static int sched_group_energy(struct energy_env *eenv)
 				if (sg->group_weight == 1) {
 					/* Remove capacity of src CPU (before task move) */
 					if (eenv->util_delta == 0 &&
-					    cpumask_test_cpu(eenv->src_cpu, sched_group_cpus(sg))) {
+					    cpumask_test_cpu(eenv->src_cpu, sched_group_span(sg))) {
 						eenv->cap.before = sg->sge->cap_states[cap_idx].cap;
 						eenv->cap.delta -= eenv->cap.before;
 					}
 					/* Add capacity of dst CPU  (after task move) */
 					if (eenv->util_delta != 0 &&
-					    cpumask_test_cpu(eenv->dst_cpu, sched_group_cpus(sg))) {
+					    cpumask_test_cpu(eenv->dst_cpu, sched_group_span(sg))) {
 						eenv->cap.after = sg->sge->cap_states[cap_idx].cap;
 						eenv->cap.delta += eenv->cap.after;
 					}
@@ -4420,9 +4420,9 @@ static int sched_group_energy(struct energy_env *eenv)
 				total_energy += sg_busy_energy + sg_idle_energy;
 
 				if (!sd->child)
-					cpumask_xor(&visit_cpus, &visit_cpus, sched_group_cpus(sg));
+					cpumask_xor(&visit_cpus, &visit_cpus, sched_group_span(sg));
 
-				if (cpumask_equal(sched_group_cpus(sg), sched_group_cpus(eenv->sg_top)))
+				if (cpumask_equal(sched_group_span(sg), sched_group_span(eenv->sg_top)))
 					goto next_cpu;
 
 			} while (sg = sg->next, sg != sd->groups);
@@ -4438,7 +4438,7 @@ next_cpu:
 
 static inline bool cpu_in_sg(struct sched_group *sg, int cpu)
 {
-	return cpu != -1 && cpumask_test_cpu(cpu, sched_group_cpus(sg));
+	return cpu != -1 && cpumask_test_cpu(cpu, sched_group_span(sg));
 }
 
 /*
@@ -4902,12 +4902,12 @@ find_idlest_group(struct sched_domain *sd, struct task_struct *p,
 		int i;
 
 		/* Skip over this group if it has no CPUs allowed */
-		if (!cpumask_intersects(sched_group_cpus(group),
+		if (!cpumask_intersects(sched_group_span(group),
 					&p->cpus_allowed))
 			continue;
 
 		local_group = cpumask_test_cpu(this_cpu,
-					       sched_group_cpus(group));
+					       sched_group_span(group));
 
 		/*
 		 * Tally up the load of all CPUs in the group and find
@@ -4917,7 +4917,7 @@ find_idlest_group(struct sched_domain *sd, struct task_struct *p,
 		runnable_load = 0;
 		max_spare_cap = 0;
 
-		for_each_cpu(i, sched_group_cpus(group)) {
+		for_each_cpu(i, sched_group_span(group)) {
 			/* Bias balancing toward cpus of our domain */
 			if (local_group)
 				load = source_load(i, load_idx);
@@ -5020,10 +5020,10 @@ find_idlest_cpu(struct sched_group *group, struct task_struct *p, int this_cpu)
 
 	/* Check if we have any choice: */
 	if (group->group_weight == 1)
-		return cpumask_first(sched_group_cpus(group));
+		return cpumask_first(sched_group_span(group));
 
 	/* Traverse only the allowed CPUs */
-	for_each_cpu_and(i, sched_group_cpus(group), &p->cpus_allowed) {
+	for_each_cpu_and(i, sched_group_span(group), &p->cpus_allowed) {
 		if (idle_cpu(i)) {
 			struct rq *rq = cpu_rq(i);
 			struct cpuidle_state *idle = idle_get_state(rq);
@@ -5438,12 +5438,12 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 	if (sched_feat(EAS_WAKE_SPREAD)) {
 		int prev = task_cpu(p);
 
-		if (cpumask_test_cpu(prev, sched_group_cpus(sg_target)) &&
+		if (cpumask_test_cpu(prev, sched_group_span(sg_target)) &&
 		    cpumask_test_cpu(prev, &p->cpus_allowed) && idle_cpu(prev) &&
 		    cpu_util(prev) + task_util_boosted <= capacity_orig_of(prev))
 			return prev;
 
-		for_each_cpu_and(i, &p->cpus_allowed, sched_group_cpus(sg_target)) {
+		for_each_cpu_and(i, &p->cpus_allowed, sched_group_span(sg_target)) {
 			if (idle_cpu(i) &&
 			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
 				target_cpu = i;
@@ -5455,7 +5455,7 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 
 	/* Find cpu with sufficient capacity */
 	if (!idle_found)
-	for_each_cpu_and(i, &p->cpus_allowed, sched_group_cpus(sg_target)) {
+	for_each_cpu_and(i, &p->cpus_allowed, sched_group_span(sg_target)) {
 		/*
 		 * p's blocked utilization is still accounted for on prev_cpu
 		 * so prev_cpu will receive a negative bias due to the double
@@ -6828,7 +6828,7 @@ void update_group_capacity(struct sched_domain *sd, int cpu)
 		 * span the current group.
 		 */
 
-		for_each_cpu(cpu, sched_group_cpus(sdg)) {
+		for_each_cpu(cpu, sched_group_span(sdg)) {
 			struct sched_group_capacity *sgc;
 			struct rq *rq = cpu_rq(cpu);
 
@@ -7007,7 +7007,7 @@ static inline void update_sg_lb_stats(struct lb_env *env,
 
 	memset(sgs, 0, sizeof(*sgs));
 
-	for_each_cpu_and(i, sched_group_cpus(group), env->cpus) {
+	for_each_cpu_and(i, sched_group_span(group), env->cpus) {
 		struct rq *rq = cpu_rq(i);
 
 		/* Bias balancing toward cpus of our domain */
@@ -7151,7 +7151,7 @@ static inline void update_sd_lb_stats(struct lb_env *env, struct sd_lb_stats *sd
 		struct sg_lb_stats *sgs = &tmp_sgs;
 		int local_group;
 
-		local_group = cpumask_test_cpu(env->dst_cpu, sched_group_cpus(sg));
+		local_group = cpumask_test_cpu(env->dst_cpu, sched_group_span(sg));
 		if (local_group) {
 			sds->local = sg;
 			sgs = local;
@@ -7505,7 +7505,7 @@ static struct rq *find_busiest_queue(struct lb_env *env,
 	unsigned long busiest_load = 0, busiest_capacity = 1;
 	int i;
 
-	for_each_cpu_and(i, sched_group_cpus(group), env->cpus) {
+	for_each_cpu_and(i, sched_group_span(group), env->cpus) {
 		unsigned long capacity, wl;
 		enum fbq_type rt;
 
@@ -7658,7 +7658,7 @@ static int load_balance(int this_cpu, struct rq *this_rq,
 		.sd		= sd,
 		.dst_cpu	= this_cpu,
 		.dst_rq		= this_rq,
-		.dst_grpmask    = sched_group_cpus(sd->groups),
+		.dst_grpmask    = sched_group_span(sd->groups),
 		.idle		= idle,
 		.loop_break	= sched_nr_migrate_break,
 		.cpus		= cpus,

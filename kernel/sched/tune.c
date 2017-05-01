@@ -814,7 +814,7 @@ schedtune_add_cluster_nrg(
 	int cpu;
 
 	/* Get Cluster energy using EM data for the first CPU */
-	cluster_cpus = sched_group_cpus(sg);
+	cluster_cpus = sched_group_span(sg);
 	{
 		char cpus[24];
 
@@ -855,8 +855,8 @@ schedtune_add_cluster_nrg(
 			 * the upper CLUSTER level
 			 */
 			BUG_ON(!cpumask_equal(
-				sched_group_cpus(sg),
-				sched_group_cpus(sd2->parent->groups)
+				sched_group_span(sg),
+				sched_group_span(sd2->parent->groups)
 				));
 			break;
 		}
