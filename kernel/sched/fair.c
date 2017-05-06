@@ -1371,9 +1371,15 @@ enqueue_runnable_load_avg(struct cfs_rq *cfs_rq, struct sched_entity *se)
 	cfs_rq->runnable_load_avg += se->avg.load_avg;
 	cfs_rq->runnable_load_sum += se_weight(se) * se->avg.load_sum;
 
-	/* Samsung: se is not on_rq yet; add its ratio to the rq sum */
+	/*
+	 * Samsung: add the task's ratio to the rq sum. From enqueue_entity() se
+	 * is not on_rq yet: refresh the ratio first (update_entity_load_ratio()
+	 * only adjusts the rq sum for on_rq entities). From reweight_entity()
+	 * se is on_rq and the ratio is weight-independent, so it is unchanged.
+	 */
 	if (entity_is_task(se)) {
-		update_entity_load_ratio(se);
+		if (!se->on_rq)
+			update_entity_load_ratio(se);
 		rq_of(cfs_rq)->load_avg_ratio += se->avg.load_avg_ratio;
 	}
 }
@@ -1523,12 +1529,22 @@ static void reweight_entity(struct cfs_rq *cfs_rq, struct sched_entity *se,
 		if (cfs_rq->curr == se)
 			update_curr(cfs_rq);
 		account_entity_dequeue(cfs_rq, se);
+		dequeue_runnable_load_avg(cfs_rq, se);
 	}
+	dequeue_load_avg(cfs_rq, se);
 
 	update_load_set(&se->load, weight);
 
-	if (se->on_rq)
+#ifdef CONFIG_SMP
+	se->avg.load_avg = div_u64(se_weight(se) * se->avg.load_sum,
+				   LOAD_AVG_MAX - 1024 + se->avg.period_contrib);
+#endif
+
+	enqueue_load_avg(cfs_rq, se);
+	if (se->on_rq) {
 		account_entity_enqueue(cfs_rq, se);
+		enqueue_runnable_load_avg(cfs_rq, se);
+	}
 }
 
 static inline int throttled_hierarchy(struct cfs_rq *cfs_rq);
