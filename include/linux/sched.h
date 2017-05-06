@@ -1095,16 +1095,21 @@ struct load_weight {
  * 2) for entity, support any load.weight always runnable
  */
 struct sched_avg {
-	u64 last_update_time, load_sum;
-	u32 util_sum, period_contrib;
-	unsigned long load_avg, util_avg;
+	u64			last_update_time;
+	u64			load_sum;
+	u64			runnable_load_sum;
+	u32			util_sum;
+	u32			period_contrib;
+	unsigned long		load_avg;
+	unsigned long		runnable_load_avg;
+	unsigned long		util_avg;
 	/*
 	 * Samsung: runnable fraction of a task entity on a 0..1024 scale
 	 * (weight-independent), derived from load_sum. Read by the
 	 * sched_task_runnable_ratio trace and the per-rq sum
 	 * rq->load_avg_ratio (sched_rq_runnable_ratio trace, hp_event).
 	 */
-	unsigned long load_avg_ratio;
+	unsigned long		load_avg_ratio;
 };
 
 #ifdef CONFIG_SCHEDSTATS
@@ -1145,6 +1150,7 @@ struct sched_statistics {
 
 struct sched_entity {
 	struct load_weight	load;		/* for load-balancing */
+	unsigned long		runnable_weight;
 	struct rb_node		run_node;
 	struct list_head	group_node;
 	unsigned int		on_rq;

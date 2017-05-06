@@ -2671,7 +2671,7 @@ static ssize_t heavy_task_cpu_show(struct device *dev,
         struct rq *rq = cpu_rq(cpu);
         struct task_struct *p = rq->curr;
         task_util = (long unsigned int)p->se.avg.load_avg;
-        cfs_load = (long unsigned int)rq->cfs.runnable_load_avg;
+        cfs_load = (long unsigned int)rq->cfs.avg.runnable_load_avg;
         no_task = (long unsigned int)rq->cfs.h_nr_running;
 
         if(task_util > HEAVY_TASK_LOAD_THRESHOLD)
