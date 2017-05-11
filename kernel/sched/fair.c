@@ -2475,10 +2475,6 @@ void remove_entity_load_avg(struct sched_entity *se)
 	 * Similarly for groups, they will have passed through
 	 * post_init_entity_util_avg() before unregister_sched_fair_group()
 	 * calls this.
-	 *
-	 * XXX in case entity_is_task(se) && task_of(se)->on_rq == MIGRATING
-	 * we could actually get the right time, since we're called with
-	 * rq->lock held, see detach_task().
 	 */
 
 	sync_entity_load_avg(se);
@@ -5858,6 +5854,7 @@ unlock:
 }
 
 static int nohz_test_cpu(int cpu);
+static void detach_entity_cfs_rq(struct sched_entity *se);
 
 /*
  * Called immediately before a task is migrated to a new cpu; task_cpu(p) and
@@ -5877,6 +5874,9 @@ static void migrate_task_rq_fair(struct task_struct *p)
 	 * only p->pi_lock is held), as the old decay_count gate did: the load
 	 * balancer and migration paths call us with the source rq->lock held
 	 * (se->on_rq is 0 there too after the dequeue) and would self-deadlock.
+	 * Those paths have p->on_rq == TASK_ON_RQ_MIGRATING (detach_task(),
+	 * __migrate_task()) and detach synchronously below under that lock;
+	 * rt/dl push/pull never get here (fair class only).
 	 * A new task (last_update_time == 0) has nothing to decay.
 	 */
 	if (!p->on_rq && se->avg.last_update_time &&
@@ -5919,14 +5919,25 @@ static void migrate_task_rq_fair(struct task_struct *p)
 		se->vruntime -= min_vruntime;
 	}
 
-	/*
-	 * We are supposed to update the task to "current" time, then its up to date
-	 * and ready to go to new CPU/cfs_rq. But we have difficulty in getting
-	 * what current time is, so simply throw away the out-of-date time. This
-	 * will result in the wakee task is less decayed, but giving the wakee more
-	 * load sounds not bad.
-	 */
-	remove_entity_load_avg(se);
+	if (p->on_rq == TASK_ON_RQ_MIGRATING) {
+		/*
+		 * In case of TASK_ON_RQ_MIGRATING we in fact hold the 'old'
+		 * rq->lock and can modify state directly.
+		 */
+		lockdep_assert_held(&task_rq(p)->lock);
+		detach_entity_cfs_rq(&p->se);
+
+	} else {
+		/*
+		 * We are supposed to update the task to "current" time, then
+		 * its up to date and ready to go to new CPU/cfs_rq. But we
+		 * have difficulty in getting what current time is, so simply
+		 * throw away the out-of-date time. This will result in the
+		 * wakee task is less decayed, but giving the wakee more load
+		 * sounds not bad.
+		 */
+		remove_entity_load_avg(&p->se);
+	}
 
 	/* Tell new CPU we are migrated */
 	se->avg.last_update_time = 0;
