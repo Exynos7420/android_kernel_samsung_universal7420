@@ -50,7 +50,6 @@ extern unsigned long
 arch_scale_cpu_capacity(struct sched_domain *sd, int cpu);
 extern void set_capacity_scale(unsigned int cpu, unsigned long capacity);
 
-extern bool cap_parsing_failed;
 extern void normalize_cpu_capacity(void);
 extern int __init parse_cpu_capacity(struct device_node *cpu_node, int cpu);
 
@@ -339,7 +338,7 @@ static void __init parse_dt_cpu_power(void)
 	 * SCHED_CAPACITY_SCALE, which is the default value, but with the
 	 * constraint explained near table_efficiency[].
 	 */
-	if (cap_from_dt && !cap_parsing_failed) {
+	if (cap_from_dt) {
 		normalize_cpu_capacity();
 		return;
 	}
@@ -728,7 +727,7 @@ static void __init parse_dt_sched_capacity(void)
 	int cpu;
 
 	/* capacity-dmips-mhz (mainline binding) takes precedence */
-	if (cap_from_dt && !cap_parsing_failed)
+	if (cap_from_dt)
 		goto out;
 
 	for_each_possible_cpu(cpu) {
