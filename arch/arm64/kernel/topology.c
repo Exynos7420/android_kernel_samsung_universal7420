@@ -39,7 +39,8 @@
  * to run the rebalance_domains for all idle cores and the cpu_capacity can be
  * updated during this sequence.
  *
- * The per-cpu cpu_scale (arch_scale_cpu_capacity(), i.e. rq->cpu_capacity_orig)
+ * The per-cpu cpu_scale (topology_get_cpu_scale() = arch_scale_cpu_capacity(),
+ * i.e. rq->cpu_capacity_orig)
  * lives in drivers/base/arch_topology.c. It is normalised so the most capable
  * CPU is SCHED_CAPACITY_SCALE and comes from, in this order: the
  * "capacity-dmips-mhz" DT property of every cpu node (mainline binding, then
@@ -288,7 +289,7 @@ static void __init parse_dt_cpu_power(void)
 			continue;
 		}
 
-		if (parse_cpu_capacity(cn, cpu)) {
+		if (topology_parse_cpu_capacity(cn, cpu)) {
 			of_node_put(cn);
 			continue;
 		}
@@ -334,7 +335,7 @@ static void __init parse_dt_cpu_power(void)
 	 * constraint explained near table_efficiency[].
 	 */
 	if (cap_from_dt) {
-		normalize_cpu_capacity();
+		topology_normalize_cpu_scale();
 		return;
 	}
 
@@ -358,10 +359,10 @@ static void update_cpu_capacity(unsigned int cpu)
 	if (!cpu_capacity(cpu) || cap_from_dt)
 		return;
 
-	set_capacity_scale(cpu, cpu_capacity(cpu) / middle_capacity);
+	topology_set_cpu_scale(cpu, cpu_capacity(cpu) / middle_capacity);
 
 	pr_info("CPU%u: update cpu_capacity %lu\n",
-		cpu, arch_scale_cpu_capacity(NULL, cpu));
+		cpu, topology_get_cpu_scale(NULL, cpu));
 }
 
 /*
@@ -604,7 +605,7 @@ static void __init reset_cpu_power(void)
 	unsigned int cpu;
 
 	for_each_possible_cpu(cpu)
-		set_capacity_scale(cpu, SCHED_CAPACITY_SCALE);
+		topology_set_cpu_scale(cpu, SCHED_CAPACITY_SCALE);
 }
 
 /*
@@ -739,7 +740,7 @@ static void __init parse_dt_sched_capacity(void)
 					cpu, cap, (unsigned long)SCHED_CAPACITY_SCALE);
 				continue;
 			}
-			set_capacity_scale(cpu, cap);
+			topology_set_cpu_scale(cpu, cap);
 			/* keep update_cpu_capacity() from overriding it */
 			if (__cpu_capacity)
 				cpu_capacity(cpu) = 0;
