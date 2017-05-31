@@ -38,23 +38,21 @@
  * to run the rebalance_domains for all idle cores and the cpu_capacity can be
  * updated during this sequence.
  *
- * cpu_scale is the CPU's original capacity (arch_scale_cpu_capacity(), i.e.
- * rq->cpu_capacity_orig), normalised so the most capable CPU is
- * SCHED_CAPACITY_SCALE. It comes from the optional "sched-capacity" DT property
- * of the cpu node (Exynos 7420: A53 385, A57 1024); without it, from the
- * efficiency table and clock-frequency below, else SCHED_CAPACITY_SCALE.
+ * The per-cpu cpu_scale (arch_scale_cpu_capacity(), i.e. rq->cpu_capacity_orig)
+ * lives in drivers/base/arch_topology.c. It is normalised so the most capable
+ * CPU is SCHED_CAPACITY_SCALE and comes from, in this order: the
+ * "capacity-dmips-mhz" DT property of every cpu node (mainline binding, then
+ * scaled by max frequency from the cpufreq notifier of the driver); else the
+ * optional "sched-capacity" DT property (Exynos 7420: A53 385, A57 1024); else
+ * the efficiency table and clock-frequency below; else SCHED_CAPACITY_SCALE.
  */
-static DEFINE_PER_CPU(unsigned long, cpu_scale);
+extern unsigned long
+arch_scale_cpu_capacity(struct sched_domain *sd, int cpu);
+extern void set_capacity_scale(unsigned int cpu, unsigned long capacity);
 
-unsigned long scale_cpu_capacity(struct sched_domain *sd, int cpu)
-{
-	return per_cpu(cpu_scale, cpu);
-}
-
-static void set_capacity_scale(unsigned int cpu, unsigned long capacity)
-{
-	per_cpu(cpu_scale, cpu) = capacity;
-}
+extern bool cap_parsing_failed;
+extern void normalize_cpu_capacity(void);
+extern int __init parse_cpu_capacity(struct device_node *cpu_node, int cpu);
 
 static int __init get_cpu_for_node(struct device_node *node)
 {
@@ -221,6 +219,7 @@ static unsigned long *__cpu_capacity;
 unsigned int *pcpu_efficiency;
 
 static unsigned long middle_capacity = 1;
+static bool cap_from_dt = true;
 
 /*
  * Iterate all CPUs' descriptor in DT and compute the efficiency
@@ -295,6 +294,13 @@ static void __init parse_dt_cpu_power(void)
 			continue;
 		}
 
+		if (parse_cpu_capacity(cn, cpu)) {
+			of_node_put(cn);
+			continue;
+		}
+
+		cap_from_dt = false;
+
 		for (cpu_eff = table_efficiency; cpu_eff->compatible; cpu_eff++)
 			if (of_device_is_compatible(cn, cpu_eff->compatible))
 				break;
@@ -333,6 +339,11 @@ static void __init parse_dt_cpu_power(void)
 	 * SCHED_CAPACITY_SCALE, which is the default value, but with the
 	 * constraint explained near table_efficiency[].
 	 */
+	if (cap_from_dt && !cap_parsing_failed) {
+		normalize_cpu_capacity();
+		return;
+	}
+
 	if (min_capacity == max_capacity)
 		return;
 	else if (4 * max_capacity < (3 * (max_capacity + min_capacity)))
@@ -350,7 +361,7 @@ static void __init parse_dt_cpu_power(void)
  */
 static void update_cpu_capacity(unsigned int cpu)
 {
-	if (!cpu_capacity(cpu))
+	if (!cpu_capacity(cpu) || cap_from_dt)
 		return;
 
 	set_capacity_scale(cpu, cpu_capacity(cpu) / middle_capacity);
@@ -716,6 +727,10 @@ static void __init parse_dt_sched_capacity(void)
 	struct device_node *cn;
 	int cpu;
 
+	/* capacity-dmips-mhz (mainline binding) takes precedence */
+	if (cap_from_dt && !cap_parsing_failed)
+		goto out;
+
 	for_each_possible_cpu(cpu) {
 		u32 cap;
 
@@ -737,6 +752,7 @@ static void __init parse_dt_sched_capacity(void)
 		}
 	}
 
+out:
 	for_each_possible_cpu(cpu)
 		pr_info("CPU%d: capacity_orig %lu\n", cpu,
 			arch_scale_cpu_capacity(NULL, cpu));

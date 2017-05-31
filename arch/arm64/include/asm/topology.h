@@ -27,9 +27,12 @@ void init_cpu_topology(void);
 void store_cpu_topology(unsigned int cpuid);
 const struct cpumask *cpu_coregroup_mask(int cpu);
 struct sched_domain;
-/* CPU original capacity (DT "sched-capacity"), see arch/arm64/kernel/topology.c */
-#define arch_scale_cpu_capacity scale_cpu_capacity
-extern unsigned long scale_cpu_capacity(struct sched_domain *sd, int cpu);
+/*
+ * CPU original capacity (per-cpu cpu_scale of drivers/base/arch_topology.c, set
+ * by arch/arm64/kernel/topology.c): replaces the scheduler's default
+ */
+extern unsigned long arch_scale_cpu_capacity(struct sched_domain *sd, int cpu);
+#define arch_scale_cpu_capacity arch_scale_cpu_capacity
 
 /* big/LITTLE CPU sets from the device tree, valid after init_cpu_topology() */
 const struct cpumask *arch_fast_cpu_mask(void);
