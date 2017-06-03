@@ -191,13 +191,13 @@ static void  mpage_write_end_io(struct bio *bio)
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 3, 0)
 static void  mpage_write_end_io(struct bio *bio)
 {
-	__mpage_write_end_io(bio, bio->bi_error);
+	__mpage_write_end_io(bio, blk_status_to_errno(bio->bi_status));
 }
 #else /* LINUX_VERSION_CODE < KERNEL_VERSION(4,3,0) */
 /* block layer backport: bi_error (4.3) is in, though the version stays 3.10 */
 static void mpage_write_end_io(struct bio *bio)
 {
-	__mpage_write_end_io(bio, bio->bi_error);
+	__mpage_write_end_io(bio, blk_status_to_errno(bio->bi_status));
 }
 #endif
 

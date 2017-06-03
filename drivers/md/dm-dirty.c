@@ -110,7 +110,7 @@ static void dirty_finish_io(struct dm_dirty_io *io, struct bio *bio, int error)
 
 	mempool_free(io, v->io_mempool);
 
-	bio->bi_error = error;
+	bio->bi_status = errno_to_blk_status(error);
 	bio_endio(bio);
 }
 
@@ -216,7 +216,7 @@ static void dirty_work(struct work_struct *w)
 static void dirty_end_io(struct bio *bio)
 {
 	struct dm_dirty_io *io = bio->bi_private;
-	int error = bio->bi_error;
+	int error = blk_status_to_errno(bio->bi_status);
 
 	if (error) {
 		/* If there was an error writing the data, do not recalculate the hash.

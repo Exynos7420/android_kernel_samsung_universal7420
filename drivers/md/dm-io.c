@@ -142,7 +142,7 @@ static void endio(struct bio *bio)
 	struct io *io;
 	unsigned region;
 
-	if (bio->bi_error && bio_data_dir(bio) == READ)
+	if (bio->bi_status && bio_data_dir(bio) == READ)
 		zero_fill_bio(bio);
 
 	/*
@@ -152,7 +152,7 @@ static void endio(struct bio *bio)
 
 	bio_put(bio);
 
-	dec_count(io, region, bio->bi_error);
+	dec_count(io, region, blk_status_to_errno(bio->bi_status));
 }
 
 /*-----------------------------------------------------------------

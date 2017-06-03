@@ -615,7 +615,7 @@ static void dec_pending(struct dm_io *io, int error)
 			queue_io(md, bio);
 		} else {
 			/* done with normal IO or empty flush */
-			bio->bi_error = io_error;
+			bio->bi_status = errno_to_blk_status(io_error);
 			bio_endio(bio);
 		}
 	}
@@ -623,7 +623,7 @@ static void dec_pending(struct dm_io *io, int error)
 
 static void clone_endio(struct bio *bio)
 {
-	int error = bio->bi_error;
+	int error = blk_status_to_errno(bio->bi_status);
 	int r = 0;
 	struct dm_target_io *tio = bio->bi_private;
 	struct dm_io *io = tio->io;
@@ -660,6 +660,8 @@ static void end_clone_bio(struct bio *clone)
 	struct dm_rq_target_io *tio = info->tio;
 	struct bio *bio = info->orig;
 	unsigned int nr_bytes = info->orig->bi_iter.bi_size;
+	/* block backport: the clone's status (read before bio_put()), not the original's */
+	int error = blk_status_to_errno(clone->bi_status);
 
 	bio_put(clone);
 
@@ -670,13 +672,13 @@ static void end_clone_bio(struct bio *clone)
 		 * the remainder.
 		 */
 		return;
-	else if (bio->bi_error) {
+	else if (error) {
 		/*
 		 * Don't notice the error to the upper layer yet.
 		 * The error handling decision is made by the target driver,
 		 * when the request is completed.
 		 */
-		tio->error = bio->bi_error;
+		tio->error = error;
 		return;
 	}
 

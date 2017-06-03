@@ -504,7 +504,7 @@ static void verity_finish_io(struct dm_verity_io *io, int error)
 
 	bio->bi_end_io = io->orig_bi_end_io;
 	bio->bi_private = io->orig_bi_private;
-	bio->bi_error = error;
+	bio->bi_status = errno_to_blk_status(error);
 
 	bio_endio(bio);
 }
@@ -520,8 +520,8 @@ static void verity_end_io(struct bio *bio)
 {
 	struct dm_verity_io *io = bio->bi_private;
 
-	if (bio->bi_error) {
-		verity_finish_io(io, bio->bi_error);
+	if (bio->bi_status) {
+		verity_finish_io(io, blk_status_to_errno(bio->bi_status));
 		return;
 	}
 

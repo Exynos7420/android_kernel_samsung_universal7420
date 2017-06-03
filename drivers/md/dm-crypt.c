@@ -885,7 +885,7 @@ static void crypt_dec_pending(struct dm_crypt_io *io)
 	mempool_free(io, cc->io_pool);
 
 	if (likely(!base_io)) {
-		base_bio->bi_error = error;
+		base_bio->bi_status = errno_to_blk_status(error);
 		bio_endio(base_bio);
 	} else {
 		if (error && !base_io->error)
@@ -916,7 +916,7 @@ static void crypt_endio(struct bio *clone)
 	struct dm_crypt_io *io = clone->bi_private;
 	struct crypt_config *cc = io->cc;
 	unsigned rw = bio_data_dir(clone);
-	int error = clone->bi_error;
+	int error = blk_status_to_errno(clone->bi_status);
 
 	if (cc->hw_fmp == 1)
 		bio_put(clone);
