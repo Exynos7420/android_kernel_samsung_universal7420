@@ -698,7 +698,7 @@ static void end_clone_bio(struct bio *clone)
 	 * Do not use blk_end_request() here, because it may complete
 	 * the original request before the clone, and break the ordering.
 	 */
-	blk_update_request(tio->orig, 0, nr_bytes);
+	blk_update_request(tio->orig, BLK_STS_OK, nr_bytes);
 }
 
 /*
@@ -750,7 +750,8 @@ static void dm_end_request(struct request *clone, int error)
 
 
 	free_rq_clone(clone);
-	blk_end_request_all(rq, error);
+	/* block backport: this 3.10 request-based dm keeps errno internally */
+	blk_end_request_all(rq, errno_to_blk_status(error));
 	rq_completed(md, rw, true);
 }
 
@@ -891,8 +892,10 @@ EXPORT_SYMBOL_GPL(dm_kill_unmapped_request);
 /*
  * Called with the queue lock held
  */
-static void end_clone_request(struct request *clone, int error)
+static void end_clone_request(struct request *clone, blk_status_t status)
 {
+	int error = blk_status_to_errno(status);
+
 	/*
 	 * For just cleaning up the information of the queue in which
 	 * the clone was dispatched.
