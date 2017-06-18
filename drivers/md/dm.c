@@ -1326,7 +1326,7 @@ static blk_qc_t _dm_request(struct request_queue *q, struct bio *bio)
 
 	down_read(&md->io_lock);
 
-	blk_queue_split(q, &bio, q->bio_split);
+	blk_queue_split(q, &bio);
 
 	cpu = part_stat_lock();
 	part_stat_inc(cpu, &dm_disk(md)->part0, ios[rw]);
