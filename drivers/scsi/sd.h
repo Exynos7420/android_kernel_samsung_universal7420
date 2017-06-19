@@ -117,6 +117,7 @@ struct scsi_disk {
 	unsigned	rc_basis: 2;
 	unsigned	zoned: 2;
 	unsigned	urswrz : 1;
+	unsigned	security : 1;
 	unsigned	ignore_medium_access_errors : 1;
 #ifdef CONFIG_USB_STORAGE_DETECT
 	wait_queue_head_t	delay_wait;
