@@ -178,7 +178,7 @@ void *vq_repbuf_alloc(struct c2_dev *c2dev)
 int vq_send_wr(struct c2_dev *c2dev, union c2wr *wr)
 {
 	void *msg;
-	wait_queue_t __wait;
+	wait_queue_entry_t __wait;
 
 	/*
 	 * grab adapter vq lock

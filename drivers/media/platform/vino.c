@@ -2105,7 +2105,7 @@ static inline int vino_is_capturing(struct vino_channel_settings *vcs)
 /* waits until a frame is captured */
 static int vino_wait_for_frame(struct vino_channel_settings *vcs)
 {
-	wait_queue_t wait;
+	wait_queue_entry_t wait;
 	int err = 0;
 
 	dprintk("vino_wait_for_frame():\n");
