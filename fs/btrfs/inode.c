@@ -1589,7 +1589,7 @@ static void btrfs_set_bit_hook(struct inode *inode,
 			spin_unlock(&BTRFS_I(inode)->lock);
 		}
 
-		__percpu_counter_add(&root->fs_info->delalloc_bytes, len,
+		percpu_counter_add_batch(&root->fs_info->delalloc_bytes, len,
 				     root->fs_info->delalloc_batch);
 		spin_lock(&BTRFS_I(inode)->lock);
 		BTRFS_I(inode)->delalloc_bytes += len;
@@ -1640,7 +1640,7 @@ static void btrfs_clear_bit_hook(struct inode *inode,
 		    && do_list)
 			btrfs_free_reserved_data_space(inode, len);
 
-		__percpu_counter_add(&root->fs_info->delalloc_bytes, -len,
+		percpu_counter_add_batch(&root->fs_info->delalloc_bytes, -len,
 				     root->fs_info->delalloc_batch);
 		spin_lock(&BTRFS_I(inode)->lock);
 		BTRFS_I(inode)->delalloc_bytes -= len;
