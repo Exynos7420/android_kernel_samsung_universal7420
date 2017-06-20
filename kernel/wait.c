@@ -14,7 +14,7 @@ void __init_waitqueue_head(wait_queue_head_t *q, const char *name, struct lock_c
 {
 	spin_lock_init(&q->lock);
 	lockdep_set_class_and_name(&q->lock, key, name);
-	INIT_LIST_HEAD(&q->task_list);
+	INIT_LIST_HEAD(&q->head);
 }
 
 EXPORT_SYMBOL(__init_waitqueue_head);
@@ -71,7 +71,7 @@ prepare_to_wait(wait_queue_head_t *q, wait_queue_entry_t *wait, int state)
 
 	wait->flags &= ~WQ_FLAG_EXCLUSIVE;
 	spin_lock_irqsave(&q->lock, flags);
-	if (list_empty(&wait->task_list))
+	if (list_empty(&wait->entry))
 		__add_wait_queue(q, wait);
 	set_current_state(state);
 	spin_unlock_irqrestore(&q->lock, flags);
@@ -85,7 +85,7 @@ prepare_to_wait_exclusive(wait_queue_head_t *q, wait_queue_entry_t *wait, int st
 
 	wait->flags |= WQ_FLAG_EXCLUSIVE;
 	spin_lock_irqsave(&q->lock, flags);
-	if (list_empty(&wait->task_list))
+	if (list_empty(&wait->entry))
 		__add_wait_queue_tail(q, wait);
 	set_current_state(state);
 	spin_unlock_irqrestore(&q->lock, flags);
@@ -119,9 +119,9 @@ void finish_wait(wait_queue_head_t *q, wait_queue_entry_t *wait)
 	 *    have _one_ other CPU that looks at or modifies
 	 *    the list).
 	 */
-	if (!list_empty_careful(&wait->task_list)) {
+	if (!list_empty_careful(&wait->entry)) {
 		spin_lock_irqsave(&q->lock, flags);
-		list_del_init(&wait->task_list);
+		list_del_init(&wait->entry);
 		spin_unlock_irqrestore(&q->lock, flags);
 	}
 }
@@ -152,8 +152,8 @@ void abort_exclusive_wait(wait_queue_head_t *q, wait_queue_entry_t *wait,
 
 	__set_current_state(TASK_RUNNING);
 	spin_lock_irqsave(&q->lock, flags);
-	if (!list_empty(&wait->task_list))
-		list_del_init(&wait->task_list);
+	if (!list_empty(&wait->entry))
+		list_del_init(&wait->entry);
 	else if (waitqueue_active(q))
 		__wake_up_locked_key(q, mode, key);
 	spin_unlock_irqrestore(&q->lock, flags);
@@ -165,7 +165,7 @@ int autoremove_wake_function(wait_queue_entry_t *wait, unsigned mode, int sync, 
 	int ret = default_wake_function(wait, mode, sync, key);
 
 	if (ret)
-		list_del_init(&wait->task_list);
+		list_del_init(&wait->entry);
 	return ret;
 }
 EXPORT_SYMBOL(autoremove_wake_function);
