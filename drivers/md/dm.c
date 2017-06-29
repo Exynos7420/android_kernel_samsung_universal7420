@@ -1094,7 +1094,7 @@ static void clone_bio(struct dm_target_io *tio, struct bio *bio,
 	clone->bi_iter.bi_size = to_bytes(len);
 
 	if (bio_integrity(bio))
-		bio_integrity_trim(clone, 0, len);
+		bio_integrity_trim(clone);
 }
 
 static struct dm_target_io *alloc_tio(struct clone_info *ci,
