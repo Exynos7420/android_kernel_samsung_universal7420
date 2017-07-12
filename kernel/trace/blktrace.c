@@ -131,7 +131,8 @@ static void trace_note_time(struct blk_trace *bt)
 	local_irq_restore(flags);
 }
 
-void __trace_note_message(struct blk_trace *bt, const char *fmt, ...)
+void __trace_note_message(struct blk_trace *bt, struct blkcg *blkcg,
+	const char *fmt, ...)
 {
 	int n;
 	va_list args;
@@ -155,6 +156,7 @@ void __trace_note_message(struct blk_trace *bt, const char *fmt, ...)
 	n = vscnprintf(buf, BLK_TN_MAX_MSG, fmt, args);
 	va_end(args);
 
+	/* no cgroup id in this tree's blktrace notes: blkcg is accepted and ignored */
 	trace_note(bt, 0, BLK_TN_MESSAGE, buf, n);
 	local_irq_restore(flags);
 }
@@ -369,7 +371,7 @@ static ssize_t blk_msg_write(struct file *filp, const char __user *buffer,
 
 	msg[count] = '\0';
 	bt = filp->private_data;
-	__trace_note_message(bt, "%s", msg);
+	__trace_note_message(bt, NULL, "%s", msg);
 	kfree(msg);
 
 	return count;
