@@ -248,6 +248,13 @@ extern int __cpufreq_driver_target(struct cpufreq_policy *policy,
 				   unsigned int relation);
 extern unsigned int cpufreq_driver_resolve_freq(struct cpufreq_policy *policy,
 						unsigned int target_freq);
+unsigned int cpufreq_policy_transition_delay_us(struct cpufreq_policy *policy);
+
+/*
+ * Default sampling period of the legacy governors: 1000 times the transition
+ * latency of the processor (in us).
+ */
+#define LATENCY_MULTIPLIER		(1000)
 
 bool cpufreq_driver_is_slow(void);
 bool cpufreq_policy_trylock_write(struct cpufreq_policy *policy);
