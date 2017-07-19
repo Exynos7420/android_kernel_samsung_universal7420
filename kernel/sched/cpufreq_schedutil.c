@@ -810,6 +810,7 @@ static
 struct cpufreq_governor cpufreq_gov_schedutil = {
 	.name = "schedutil",
 	.owner = THIS_MODULE,
+	.dynamic_switching = true,
 	.init = sugov_init,
 	.exit = sugov_exit,
 	.start = sugov_start,
