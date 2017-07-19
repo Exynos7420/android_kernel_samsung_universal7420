@@ -1716,7 +1716,7 @@ struct cpufreq_governor cpufreq_gov_interactive = {
 	.start = cpufreq_interactive_gov_start,
 	.stop = cpufreq_interactive_gov_stop,
 	.limits = cpufreq_interactive_gov_limits,
-	.max_transition_latency = 10000000,
+	.dynamic_switching = true,
 	.owner = THIS_MODULE,
 };
 

@@ -29,13 +29,9 @@
  * polling frequency is 1000 times the transition latency of the processor. The
  * governor will work on any processor with transition latency <= 10mS, using
  * appropriate sampling rate.
- *
- * For CPUs with transition latency > 10mS (mostly drivers with CPUFREQ_ETERNAL)
- * this governor will not work. All times here are in uS.
  */
 #define MIN_SAMPLING_RATE_RATIO			(2)
 #define MIN_LATENCY_MULTIPLIER			(20)
-#define TRANSITION_LATENCY_LIMIT		(10 * 1000 * 1000)
 
 /* Ondemand Sampling types */
 enum {OD_NORMAL_SAMPLE, OD_SUB_SAMPLE};
@@ -290,7 +286,7 @@ static void _prefix_##_governor_limits(struct cpufreq_policy *policy)	\
 
 #define CPUFREQ_DBS_GOVERNOR_INITIALIZER(_name_, _prefix_)		\
 		.name = _name_,						\
-		.max_transition_latency	= TRANSITION_LATENCY_LIMIT,	\
+		.dynamic_switching = true,				\
 		.owner = THIS_MODULE,					\
 		.init = _prefix_##_governor_init,			\
 		.exit = _prefix_##_governor_exit,			\
