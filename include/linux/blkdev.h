@@ -100,7 +100,7 @@ enum rq_cmd_type_bits {
  */
 struct request {
 	struct list_head queuelist;
-	struct call_single_data csd;
+	call_single_data_t csd;
 
 	struct request_queue *q;
 

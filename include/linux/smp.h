@@ -16,12 +16,20 @@
 extern void cpu_idle(void);
 
 typedef void (*smp_call_func_t)(void *info);
-struct call_single_data {
+struct __call_single_data {
 	struct list_head list;
 	smp_call_func_t func;
 	void *info;
 	u16 flags;
 };
+
+/*
+ * Use __aligned() to avoid to use 2 cache lines for 1 csd.
+ * The 3.10 csd has a list_head (40 bytes on 64-bit, 20 on 32-bit), which is not a
+ * power of 2: align to the next power of 2 (64 resp. 32) instead of the size.
+ */
+typedef struct __call_single_data call_single_data_t
+	__aligned(sizeof(struct __call_single_data) > 32 ? 64 : 32);
 
 /* total number of cpus in this system (may exceed NR_CPUS) */
 extern unsigned int total_cpus;
@@ -75,7 +83,7 @@ int smp_call_function(smp_call_func_t func, void *info, int wait);
 void smp_call_function_many(const struct cpumask *mask,
 			    smp_call_func_t func, void *info, bool wait);
 
-void __smp_call_function_single(int cpuid, struct call_single_data *data,
+void __smp_call_function_single(int cpuid, call_single_data_t *data,
 				int wait);
 
 int smp_call_function_any(const struct cpumask *mask,

@@ -329,8 +329,8 @@ static void bfin_disable_hw_debug(struct pt_regs *regs)
 }
 
 #ifdef CONFIG_SMP
-extern void generic_exec_single(int cpu, struct call_single_data *data, int wait);
-static struct call_single_data kgdb_smp_ipi_data[NR_CPUS];
+extern void generic_exec_single(int cpu, call_single_data_t *data, int wait);
+static call_single_data_t kgdb_smp_ipi_data[NR_CPUS];
 
 void kgdb_passive_cpu_callback(void *info)
 {
