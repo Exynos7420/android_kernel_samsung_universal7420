@@ -3993,8 +3993,18 @@ int handle_mm_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 	 * further.
 	 */
 	if (unlikely((current->flags & PF_KTHREAD) && !(ret & VM_FAULT_ERROR)
-				&& test_bit(MMF_UNSTABLE, &vma->vm_mm->flags)))
+				&& test_bit(MMF_UNSTABLE, &vma->vm_mm->flags))) {
+
+		/*
+		 * We are going to enforce SIGBUS but the PF path might have
+		 * dropped the mmap_sem already so take it again so that
+		 * we do not break expectations of all arch specific PF paths
+		 * and g-u-p
+		 */
+		if (ret & VM_FAULT_RETRY)
+			mmap_read_lock(vma->vm_mm);
 		ret = VM_FAULT_SIGBUS;
+	}
 
 	return ret;
 }
