@@ -63,6 +63,7 @@
 #include <linux/gfp.h>
 #include <linux/migrate.h>
 #include <linux/string.h>
+#include <linux/oom.h>
 
 #ifdef CONFIG_CMA_PINPAGE_MIGRATION
 #include <linux/mm_inline.h>
@@ -3320,6 +3321,7 @@ static int do_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 {
 	struct page *page;
 	spinlock_t *ptl;
+	int ret = 0;
 	pte_t entry;
 
 	pte_unmap(page_table);
@@ -3334,6 +3336,9 @@ static int do_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 						vma->vm_page_prot));
 		page_table = pte_offset_map_lock(mm, pmd, address, &ptl);
 		if (!pte_none(*page_table))
+			goto unlock;
+		ret = check_stable_address_space(mm);
+		if (ret)
 			goto unlock;
 		goto setpte;
 	}
@@ -3362,6 +3367,10 @@ static int do_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 	if (!pte_none(*page_table))
 		goto release;
 
+	ret = check_stable_address_space(mm);
+	if (ret)
+		goto release;
+
 	inc_mm_counter_fast(mm, MM_ANONPAGES);
 	page_add_new_anon_rmap(page, vma, address);
 setpte:
@@ -3371,7 +3380,7 @@ setpte:
 	update_mmu_cache(vma, address, page_table);
 unlock:
 	pte_unmap_unlock(page_table, ptl);
-	return 0;
+	return ret;
 release:
 	mem_cgroup_uncharge_page(page);
 	page_cache_release(page);
@@ -3408,6 +3417,7 @@ static int __do_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 	struct page *dirty_page = NULL;
 	struct vm_fault vmf;
 	int ret;
+	int unstable = 0;
 	int page_mkwrite = 0;
 
 	/*
@@ -3501,6 +3511,13 @@ static int __do_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 	page_table = pte_offset_map_lock(mm, pmd, address, &ptl);
 
 	/*
+	 * check even for read faults because we might have lost our CoWed
+	 * page
+	 */
+	if (!(vma->vm_flags & VM_SHARED))
+		unstable = check_stable_address_space(mm);
+
+	/*
 	 * This silly early PAGE_DIRTY setting removes a race
 	 * due to the bad i386 page protection. But it's valid
 	 * for other architectures too.
@@ -3511,7 +3528,7 @@ static int __do_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 	 * handle that later.
 	 */
 	/* Only go through if we didn't race with anybody else... */
-	if (likely(pte_same(*page_table, orig_pte))) {
+	if (likely(!unstable && pte_same(*page_table, orig_pte))) {
 		flush_icache_page(vma, page);
 		entry = mk_pte(page, vma->vm_page_prot);
 		if (flags & FAULT_FLAG_WRITE)
@@ -3538,6 +3555,7 @@ static int __do_fault(struct mm_struct *mm, struct vm_area_struct *vma,
 			page_cache_release(page);
 		else
 			anon = 1; /* no anon but release faulted_page */
+		ret |= unstable;
 	}
 
 	pte_unmap_unlock(page_table, ptl);
@@ -3981,29 +3999,6 @@ int handle_mm_fault(struct mm_struct *mm, struct vm_area_struct *vma,
                  */
                 if (task_in_memcg_oom(current) && !(ret & VM_FAULT_OOM))
                         mem_cgroup_oom_synchronize(false);
-	}
-
-	/*
-	 * This mm has been already reaped by the oom reaper and so the
-	 * refault cannot be trusted in general. Anonymous refaults would
-	 * lose data and give a zero page instead e.g. This is especially
-	 * problem for use_mm() because regular tasks will just die and
-	 * the corrupted data will not be visible anywhere while kthread
-	 * will outlive the oom victim and potentially propagate the date
-	 * further.
-	 */
-	if (unlikely((current->flags & PF_KTHREAD) && !(ret & VM_FAULT_ERROR)
-				&& test_bit(MMF_UNSTABLE, &vma->vm_mm->flags))) {
-
-		/*
-		 * We are going to enforce SIGBUS but the PF path might have
-		 * dropped the mmap_sem already so take it again so that
-		 * we do not break expectations of all arch specific PF paths
-		 * and g-u-p
-		 */
-		if (ret & VM_FAULT_RETRY)
-			mmap_read_lock(vma->vm_mm);
-		ret = VM_FAULT_SIGBUS;
 	}
 
 	return ret;
