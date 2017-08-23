@@ -1229,7 +1229,7 @@ skip:
 static void cached_dev_make_request(struct request_queue *q, struct bio *bio)
 {
 	struct search *s;
-	struct bcache_device *d = bio->bi_bdev->bd_disk->private_data;
+	struct bcache_device *d = bio->bi_disk->private_data;
 	struct cached_dev *dc = container_of(d, struct cached_dev, disk);
 	int cpu, rw = bio_data_dir(bio);
 

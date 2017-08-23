@@ -152,14 +152,7 @@ static inline u64 inode_peek_iversion(struct inode *inode)
 #endif
 
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
-       /* EMPTY */
-#else /* LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0) */
-static inline void bio_set_dev(struct bio *bio, struct block_device *bdev)
-{
-	bio->bi_bdev = bdev;
-}
-#endif
+/* bio_set_dev() is provided by linux/bio.h (block backport: bi_bdev replaced by bi_disk) */
 
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)

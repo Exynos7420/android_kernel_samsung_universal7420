@@ -1055,7 +1055,7 @@ static int rbio_add_io_page(struct btrfs_raid_bio *rbio,
 		return -ENOMEM;
 
 	bio->bi_iter.bi_size = 0;
-	bio->bi_bdev = stripe->dev->bdev;
+	bio_set_dev(bio, stripe->dev->bdev);
 	bio->bi_iter.bi_sector = disk_start >> 9;
 
 	bio_add_page(bio, page, PAGE_CACHE_SIZE, 0);

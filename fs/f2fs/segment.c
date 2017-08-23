@@ -463,7 +463,7 @@ static int __submit_flush_wait(struct f2fs_sb_info *sbi,
 	struct bio *bio = f2fs_bio_alloc(0);
 	int ret;
 
-	bio->bi_bdev = bdev;
+	bio_set_dev(bio, bdev);
 	bio_set_op_attrs(bio, REQ_OP_WRITE, REQ_PREFLUSH);
 	ret = submit_bio_wait(bio);
 	bio_put(bio);

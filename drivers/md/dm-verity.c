@@ -621,14 +621,22 @@ static int verity_map(struct dm_target *ti, struct bio *bio)
     sector_t bitpos, nblks;
 #endif
 #ifdef VERIFY_META_ONLY
-	if (!start_meta && bio->bi_bdev->bd_super) {
-		system_blks = ext4_system_zone_root(bio->bi_bdev->bd_super);
-		DMERR_LIMIT("Successfully Get the system block information");
-		start_meta = 1;
+	if (!start_meta) {
+		/* bi_bdev is gone: look the block_device up from the bio's disk/partition */
+		struct block_device *meta_bdev = bdget_disk(bio->bi_disk, bio->bi_partno);
+
+		if (meta_bdev) {
+			if (meta_bdev->bd_super) {
+				system_blks = ext4_system_zone_root(meta_bdev->bd_super);
+				DMERR_LIMIT("Successfully Get the system block information");
+				start_meta = 1;
+			}
+			bdput(meta_bdev);
+		}
 	}
 #endif
 
-	bio->bi_bdev = v->data_dev->bdev;
+	bio_set_dev(bio, v->data_dev->bdev);
 	bio->bi_iter.bi_sector = verity_map_sector(v, bio->bi_iter.bi_sector);
 
 	if (((unsigned)bio->bi_iter.bi_sector | bio_sectors(bio)) &

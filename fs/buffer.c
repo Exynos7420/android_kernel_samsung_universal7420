@@ -3011,7 +3011,7 @@ static void guard_bh_eod(int op, struct bio *bio, struct buffer_head *bh)
 	sector_t maxsector;
 	unsigned bytes;
 
-	maxsector = i_size_read(bio->bi_bdev->bd_inode) >> 9;
+	maxsector = i_size_read(bh->b_bdev->bd_inode) >> 9;
 	if (!maxsector)
 		return;
 
@@ -3069,7 +3069,7 @@ int _submit_bh(int op, int op_flags, struct buffer_head *bh,
 	bio = bio_alloc(GFP_NOIO, 1);
 
 	bio->bi_iter.bi_sector = bh->b_blocknr * (bh->b_size >> 9);
-	bio->bi_bdev = bh->b_bdev;
+	bio_set_dev(bio, bh->b_bdev);
 	bio->bi_io_vec[0].bv_page = bh->b_page;
 	bio->bi_io_vec[0].bv_len = bh->b_size;
 	bio->bi_io_vec[0].bv_offset = bh_offset(bh);
