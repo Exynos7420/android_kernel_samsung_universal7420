@@ -1265,6 +1265,7 @@ static int __blkdev_get(struct block_device *bdev, fmode_t mode, int for_part)
 		bdev->bd_contains = bdev;
 		if (bdev->bd_bdi == &noop_backing_dev_info)
 			bdev->bd_bdi = bdi_get(disk->queue->backing_dev_info);
+		bdev->bd_partno = partno;
 
 		if (!partno) {
 			ret = -ENXIO;
