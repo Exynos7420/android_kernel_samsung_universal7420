@@ -71,6 +71,7 @@ enum vm_event_item { PGPGIN, PGPGOUT, PSWPIN, PSWPOUT,
 		THP_SPLIT,
 		THP_ZERO_PAGE_ALLOC,
 		THP_ZERO_PAGE_ALLOC_FAILED,
+		THP_SWPOUT,
 #endif
 		WORKINGSET_REFAULT,	/* evicted page cache page read in again */
 		WORKINGSET_ACTIVATE,	/* ... and short enough a distance to activate */
