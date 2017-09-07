@@ -1214,6 +1214,22 @@ static inline int sd_local_flags(int level)
 	return SD_BALANCE_EXEC | SD_BALANCE_FORK | SD_WAKE_AFFINE;
 }
 
+/*
+ * NUMA identity node level: a plain (non-SD_NUMA) level spanning one node,
+ * which mainline builds with the default sd_init() settings; SD_CPU_INIT is
+ * this tree's equivalent.
+ */
+static noinline struct sched_domain *
+sd_init_NODE(struct sched_domain_topology_level *tl, int cpu)
+{
+	struct sched_domain *sd = *per_cpu_ptr(tl->data.sd, cpu);
+
+	*sd = SD_CPU_INIT;
+	SD_INIT_NAME(sd, NODE);
+	sd->private = &tl->data;
+	return sd;
+}
+
 static struct sched_domain *
 sd_numa_init(struct sched_domain_topology_level *tl, int cpu)
 {
@@ -1363,6 +1379,10 @@ void sched_init_numa(void)
 	if (!sched_domains_numa_distance)
 		return;
 
+	/* Includes NUMA identity node at level 0. */
+	sched_domains_numa_distance[level++] = curr_distance;
+	sched_domains_numa_levels = level;
+
 	/*
 	 * O(nr_nodes^2) deduplicating selection sort -- in order to find the
 	 * unique distances in the node_distance() table.
@@ -1406,8 +1426,7 @@ void sched_init_numa(void)
 			break;
 	}
 	/*
-	 * 'level' contains the number of unique distances, excluding the
-	 * identity distance node_distance(i,i).
+	 * 'level' contains the number of unique distances
 	 *
 	 * The sched_domains_numa_distance[] array includes the actual distance
 	 * numbers.
@@ -1466,9 +1485,18 @@ void sched_init_numa(void)
 		tl[i] = default_topology[i];
 
 	/*
+	 * Add the NUMA identity distance, aka single NODE.
+	 */
+	tl[i++] = (struct sched_domain_topology_level){
+		.init = sd_init_NODE,
+		.mask = sd_numa_mask,
+		.numa_level = 0,
+	};
+
+	/*
 	 * .. and append 'j' levels of NUMA goodness.
 	 */
-	for (j = 0; j < level; i++, j++) {
+	for (j = 1; j < level; i++, j++) {
 		tl[i] = (struct sched_domain_topology_level){
 			.init = sd_numa_init,
 			.mask = sd_numa_mask,
