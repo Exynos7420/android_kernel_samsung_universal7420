@@ -283,10 +283,16 @@ static const struct file_operations sched_feat_fops = {
 	.release	= single_release,
 };
 
+/* u32: the 3.10 debugfs_create_bool() takes a u32 pointer */
+__read_mostly u32 sched_debug_enabled;
+
 static __init int sched_init_debug(void)
 {
 	debugfs_create_file("sched_features", 0644, NULL, NULL,
 			&sched_feat_fops);
+
+	debugfs_create_bool("sched_debug", 0644, NULL,
+			&sched_debug_enabled);
 
 	return 0;
 }
