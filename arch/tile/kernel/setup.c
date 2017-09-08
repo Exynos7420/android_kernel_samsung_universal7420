@@ -1110,7 +1110,7 @@ static void __init validate_hv(void)
 	 */
 	if ((smp_height * smp_width) > nr_cpu_ids)
 		early_panic("Hypervisor %d x %d grid too big for Linux"
-			    " NR_CPUS %d\n", smp_height, smp_width,
+			    " NR_CPUS %u\n", smp_height, smp_width,
 			    nr_cpu_ids);
 #endif
 
