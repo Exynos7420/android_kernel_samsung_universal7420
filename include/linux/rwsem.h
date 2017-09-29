@@ -16,6 +16,7 @@
 #include <linux/spinlock.h>
 
 #include <linux/atomic.h>
+#include <linux/err.h>
 
 struct rw_semaphore;
 
@@ -80,6 +81,7 @@ do {								\
  * lock for reading
  */
 extern void down_read(struct rw_semaphore *sem);
+extern int __must_check down_read_killable(struct rw_semaphore *sem);
 
 /*
  * trylock for reading -- returns 1 if successful, 0 if contention
