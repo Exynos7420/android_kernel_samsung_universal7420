@@ -137,6 +137,7 @@ int arch_update_cpu_topology(void);
 				| 0*SD_SHARE_CPUCAPACITY		\
 				| 1*SD_SHARE_PKG_RESOURCES		\
 				| 0*SD_SERIALIZE			\
+				| 1*SD_PREFER_SIBLING			\
 				| SD_MC_EXTRA_FLAGS			\
 				,					\
 	.last_balance		= jiffies,				\
