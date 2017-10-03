@@ -37,6 +37,7 @@
 #include <linux/freezer.h>
 #include <linux/ftrace.h>
 #include <linux/ratelimit.h>
+#include <linux/mmu_notifier.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/oom.h>
