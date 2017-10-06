@@ -108,3 +108,5 @@ SCHED_FEAT(EAS_WAKE_SPREAD, true)
 /* A boosted task that no longer fits its cpu moves up without the energy veto */
 SCHED_FEAT(EAS_BOOST_BYPASS, true)
 SCHED_FEAT(WA_IDLE, true)
+SCHED_FEAT(WA_WEIGHT, true)
+SCHED_FEAT(WA_BIAS, true)
