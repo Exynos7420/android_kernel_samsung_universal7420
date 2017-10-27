@@ -297,16 +297,13 @@ int tick_nohz_full_cpu(int cpu)
 	return cpumask_test_cpu(cpu, nohz_full_mask);
 }
 
-/* Parse the boot-time nohz CPU list from the kernel parameters. */
-static int __init tick_nohz_full_setup(char *str)
+/* Get the boot-time nohz CPU list from the kernel parameters. */
+void __init tick_nohz_full_setup(cpumask_var_t cpumask)
 {
 	int cpu;
 
 	alloc_bootmem_cpumask_var(&nohz_full_mask);
-	if (cpulist_parse(str, nohz_full_mask) < 0) {
-		pr_warning("NOHZ: Incorrect nohz_full cpumask\n");
-		return 1;
-	}
+	cpumask_copy(nohz_full_mask, cpumask);
 
 	cpu = smp_processor_id();
 	if (cpumask_test_cpu(cpu, nohz_full_mask)) {
@@ -314,10 +311,7 @@ static int __init tick_nohz_full_setup(char *str)
 		cpumask_clear_cpu(cpu, nohz_full_mask);
 	}
 	have_nohz_full_mask = true;
-
-	return 1;
 }
-__setup("nohz_full=", tick_nohz_full_setup);
 
 static int tick_nohz_cpu_down_callback(struct notifier_block *nfb,
 						 unsigned long action,
