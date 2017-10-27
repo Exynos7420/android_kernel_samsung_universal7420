@@ -34,6 +34,7 @@
 #include <linux/migrate.h>
 #include <linux/task_work.h>
 #include <linux/of.h>
+#include <linux/sched/isolation.h>
 
 #include <soc/samsung/exynos-cpu_hotplug.h>
 

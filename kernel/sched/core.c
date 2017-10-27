@@ -91,6 +91,7 @@
 #include <linux/sec_sysfs.h>
 #include <linux/types.h>
 #include <linux/cpumask.h>
+#include <linux/sched/isolation.h>
 
 #include <asm/switch_to.h>
 #include <asm/tlb.h>
