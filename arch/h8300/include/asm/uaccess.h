@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef __H8300_UACCESS_H
 #define __H8300_UACCESS_H
 

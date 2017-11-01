@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 obj-y += update.o srcu.o
 obj-$(CONFIG_RCU_TORTURE_TEST) += torture.o
 obj-$(CONFIG_TREE_RCU) += tree.o

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include "callchain.h"
 #include "debug.h"
 #include "event.h"

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <acpi/apei.h>
 #include <acpi/hed.h>
 

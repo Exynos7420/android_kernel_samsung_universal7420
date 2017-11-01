@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include "annotate.h"
 #include "util.h"
 #include "build-id.h"

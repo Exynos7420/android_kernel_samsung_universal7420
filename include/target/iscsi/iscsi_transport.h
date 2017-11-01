@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <linux/module.h>
 #include <linux/list.h>
 #include "../../../drivers/target/iscsi/iscsi_target_core.h"

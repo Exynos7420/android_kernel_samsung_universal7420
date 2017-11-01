@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 /*
  * DB1200/PB1200 / DB1550 / DB1300 board support.
  *

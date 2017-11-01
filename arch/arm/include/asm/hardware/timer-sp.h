@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 struct clk;
 
 void __sp804_clocksource_and_sched_clock_init(void __iomem *,

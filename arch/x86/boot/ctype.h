@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef BOOT_ISDIGIT_H
 
 #define BOOT_ISDIGIT_H

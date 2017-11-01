@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <asm/unwind.h>
 
 #if __LINUX_ARM_ARCH__ >= 6

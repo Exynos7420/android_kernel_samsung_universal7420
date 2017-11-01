@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _PERF_ASM_ALTERNATIVE_ASM_H
 #define _PERF_ASM_ALTERNATIVE_ASM_H
 

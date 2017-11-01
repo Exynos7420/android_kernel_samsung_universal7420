@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 /* -*- mode: asm -*-
  *
  *  linux/arch/h8300/platform/h8300h/entry.S

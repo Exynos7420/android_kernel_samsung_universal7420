@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include "boot.h"
 
 #define DEFAULT_SERIAL_PORT 0x3f8 /* ttyS0 */

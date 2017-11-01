@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef __BCM963XX_TAG_H
 #define __BCM963XX_TAG_H
 

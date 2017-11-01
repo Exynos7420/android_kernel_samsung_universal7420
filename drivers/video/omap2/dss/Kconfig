@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 menuconfig OMAP2_DSS
         tristate "OMAP2+ Display Subsystem support"
         help

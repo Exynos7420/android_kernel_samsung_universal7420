@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include "../libslang.h"
 #include <elf.h>
 #include <inttypes.h>

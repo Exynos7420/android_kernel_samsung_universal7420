@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef RAYLINK_H
 
 typedef unsigned char UCHAR;

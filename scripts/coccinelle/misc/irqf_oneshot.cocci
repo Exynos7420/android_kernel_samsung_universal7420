@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 /// Make sure threaded IRQs without a primary handler are always request with
 /// IRQF_ONESHOT
 ///

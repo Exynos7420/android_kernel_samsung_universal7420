@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 dtb-$(CONFIG_BOARD_ZEROFLTE) += exynos7420-zeroflte_eur_open_00.dtb \
  exynos7420-zeroflte_eur_open_01.dtb \
  exynos7420-zeroflte_eur_open_02.dtb \

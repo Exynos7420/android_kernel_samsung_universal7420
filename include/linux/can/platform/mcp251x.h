@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef __CAN_PLATFORM_MCP251X_H__
 #define __CAN_PLATFORM_MCP251X_H__
 

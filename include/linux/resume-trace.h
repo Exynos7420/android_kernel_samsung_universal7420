@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef RESUME_TRACE_H
 #define RESUME_TRACE_H
 

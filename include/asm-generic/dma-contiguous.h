@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef ASM_DMA_CONTIGUOUS_H
 #define ASM_DMA_CONTIGUOUS_H
 

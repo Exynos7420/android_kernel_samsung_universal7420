@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef PINCTRL_PINCTRL_ABx5O0_H
 #define PINCTRL_PINCTRL_ABx500_H
 

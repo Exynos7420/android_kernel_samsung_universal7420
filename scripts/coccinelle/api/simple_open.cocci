@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 /// This removes an open coded simple_open() function
 /// and replaces file operations references to the function
 /// with simple_open() instead.

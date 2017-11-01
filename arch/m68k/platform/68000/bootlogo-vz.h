@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #define splash_width 640
 #define splash_height 480
 unsigned char __attribute__ ((aligned(16))) bootlogo_bits[] = {

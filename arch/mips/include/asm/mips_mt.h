@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Definitions and decalrations for MIPS MT support
  * that are common between SMTC, VSMP, and/or AP/SP

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 ifneq ($(CONFIG_CONNECTOR),)
 obj-m += cn_test.o
 endif

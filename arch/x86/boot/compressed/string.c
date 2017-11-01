@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include "misc.h"
 
 int memcmp(const void *s1, const void *s2, size_t len)

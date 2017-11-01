@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #define IMPD1_OSC1	0x00
 #define IMPD1_OSC2	0x04
 #define IMPD1_LOCK	0x08

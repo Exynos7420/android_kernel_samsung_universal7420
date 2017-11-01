@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 obj-y := time.o cpu.o system.o irq-common.o
 
 obj-$(CONFIG_SOC_IMX1) += clk-imx1.o mm-imx1.o

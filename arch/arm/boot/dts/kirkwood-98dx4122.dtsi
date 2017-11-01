@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 / {
 	ocp@f1000000 {
 		pinctrl: pinctrl@10000 {

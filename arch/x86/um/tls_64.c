@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 #include <linux/sched.h>
 
 void clear_flushed_tls(struct task_struct *task)

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef TYPES_H
 #define TYPES_H
 #include <stdint.h>

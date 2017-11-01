@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0
 config DEFCONFIG_LIST
 	string
 	option defconfig_list

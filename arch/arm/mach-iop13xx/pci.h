@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <linux/types.h>
 
 extern void __iomem *iop13xx_atue_mem_base;
