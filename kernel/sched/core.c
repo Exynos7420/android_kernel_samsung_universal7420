@@ -5688,7 +5688,7 @@ migration_call(struct notifier_block *nfb, unsigned long action, void *hcpu)
 		migrate_tasks(rq, &rf);
 		BUG_ON(rq->nr_running != 1); /* the migration thread */
 		rq_unlock_irqrestore(rq, &rf);
-		nohz_balance_exit_idle(cpu);
+		nohz_balance_exit_idle(rq);
 		break;
 
 	case CPU_DEAD:
