@@ -11,15 +11,11 @@
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
-#include <linux/cpufreq.h>
-#include <linux/delay.h>
-#include <linux/irq_work.h>
-#include <linux/kthread.h>
-#include <uapi/linux/sched/types.h>
-#include <linux/slab.h>
-#include <trace/events/power.h>
-
 #include "sched.h"
+
+#include <linux/delay.h>
+
+#include <trace/events/power.h>
 
 /* Stub out fast switch routines present on mainline to reduce the backport
  * overhead. */

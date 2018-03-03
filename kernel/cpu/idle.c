@@ -1,18 +1,9 @@
 /*
  * Generic entry points for the idle threads
  */
-#include <linux/sched.h>
-#include <linux/cpu.h>
-#include <linux/tick.h>
-#include <linux/mm.h>
-#include <linux/stackprotector.h>
-#include <linux/cpuidle.h>
-
-#include <asm/tlb.h>
+#include "../sched/sched.h"
 
 #include <trace/events/power.h>
-
-#include "../sched/sched.h"
 
 /**
  * sched_idle_set_state - Record idle state for the current CPU.
