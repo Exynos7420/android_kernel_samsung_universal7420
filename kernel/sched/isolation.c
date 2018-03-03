@@ -5,7 +5,6 @@
  * Copyright (C) 2017 Red Hat, Inc., Frederic Weisbecker
  *
  */
-
 #include <linux/sched/isolation.h>
 #include <linux/tick.h>
 #include <linux/init.h>
