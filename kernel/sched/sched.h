@@ -2134,16 +2134,6 @@ extern unsigned long sched_task_util(struct task_struct *p);
 #endif
 
 #ifdef CONFIG_SMP
-/*
- * EAS compat: the cherry-picked EAS patches use the 3.18-era names. Map them
- * onto the Stage 1 accessors, which provide the same scale-invariant
- * quantities on top of the 3.10 load tracking.
- */
-static inline unsigned long task_util(struct task_struct *p)
-{
-	return sched_task_util(p);
-}
-
 /* mainline's (ca6d75e6908e); here because core.c (sched_freq_tick) uses it */
 static inline unsigned long capacity_orig_of(int cpu)
 {
