@@ -1102,7 +1102,7 @@ struct util_est {
 	unsigned int			enqueued;
 	unsigned int			ewma;
 #define UTIL_EST_WEIGHT_SHIFT		2
-};
+} __attribute__((__aligned__(sizeof(u64))));
 
 /*
  * The load_avg/util_avg accumulates an infinite geometric series.
@@ -1135,7 +1135,7 @@ struct sched_avg {
 	 * rq->load_avg_ratio (sched_rq_runnable_ratio trace, hp_event).
 	 */
 	unsigned long		load_avg_ratio;
-};
+} ____cacheline_aligned;
 
 #ifdef CONFIG_SCHEDSTATS
 struct sched_statistics {
