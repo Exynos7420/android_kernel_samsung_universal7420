@@ -3919,6 +3919,23 @@ int idle_cpu(int cpu)
 }
 
 /**
+ * available_idle_cpu - is a given CPU idle for enqueuing work.
+ * @cpu: the CPU in question.
+ *
+ * Return: 1 if the CPU is currently idle. 0 otherwise.
+ *
+ * 3.10: there is no vcpu_is_preempted() (no paravirt spinlocks; it is
+ * constant false on arm64 in mainline), so this is idle_cpu().
+ */
+int available_idle_cpu(int cpu)
+{
+	if (!idle_cpu(cpu))
+		return 0;
+
+	return 1;
+}
+
+/**
  * idle_task - return the idle task for a given cpu.
  * @cpu: the processor in question.
  *
