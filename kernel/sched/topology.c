@@ -1877,7 +1877,7 @@ static int build_sched_domains(const struct cpumask *cpu_map,
 		char buf[64];
 
 		cpulist_scnprintf(buf, sizeof(buf), cpu_map);
-		pr_info("span: %s (max cpu_capacity = %lu)\n",
+		pr_info("root domain span: %s (max cpu_capacity = %lu)\n",
 			buf, rq->rd->max_cpu_capacity);
 	}
 
