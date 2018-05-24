@@ -228,7 +228,7 @@ int __init xen_blkif_interface_init(void)
 									\
 		return sprintf(buf, format, ##args);			\
 	}								\
-	static DEVICE_ATTR(name, S_IRUGO, show_##name, NULL)
+	static DEVICE_ATTR(name, 0444, show_##name, NULL)
 
 VBD_SHOW(oo_req,  "%llu\n", be->blkif->st_oo_req);
 VBD_SHOW(rd_req,  "%llu\n", be->blkif->st_rd_req);
