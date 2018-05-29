@@ -5711,6 +5711,20 @@ static int sched_cpu_active(struct notifier_block *nfb,
 				      unsigned long action, void *hcpu)
 {
 	switch (action & ~CPU_TASKS_FROZEN) {
+	case CPU_ONLINE:
+#ifdef CONFIG_SCHED_SMT
+		/*
+		 * The sched_smt_present static key needs to be evaluated on every
+		 * hotplug event because at boot time SMT might be disabled when
+		 * the number of booted CPUs is limited.
+		 *
+		 * If then later a sibling gets hotplugged, then the key would stay
+		 * off and SMT scheduling would never be functional.
+		 */
+		if (cpumask_weight(cpu_smt_mask((long)hcpu)) > 1)
+			static_branch_enable(&sched_smt_present);
+#endif
+		return NOTIFY_OK;
 	case CPU_STARTING:
 	case CPU_DOWN_FAILED:
 		set_cpu_active((long)hcpu, true);
@@ -5823,22 +5837,6 @@ static int cpuset_cpu_inactive(struct notifier_block *nfb, unsigned long action,
 	return NOTIFY_OK;
 }
 
-#ifdef CONFIG_SCHED_SMT
-DEFINE_STATIC_KEY_FALSE(sched_smt_present);
-
-static void sched_init_smt(void)
-{
-	/*
-	 * We've enumerated all CPUs and will assume that if any CPU
-	 * has SMT siblings, CPU0 will too.
-	 */
-	if (cpumask_weight(cpu_smt_mask(0)) > 1)
-		static_branch_enable(&sched_smt_present);
-}
-#else
-static inline void sched_init_smt(void) { }
-#endif
-
 void __init sched_init_smp(void)
 {
 	sched_init_numa();
@@ -5862,8 +5860,6 @@ void __init sched_init_smp(void)
 
 	init_sched_rt_class();
 	init_sched_dl_class();
-
-	sched_init_smt();
 }
 #else
 void __init sched_init_smp(void)
