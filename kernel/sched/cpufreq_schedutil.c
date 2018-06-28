@@ -67,8 +67,8 @@ struct sugov_cpu {
 
 	/* The fields below are only needed when sharing a policy: */
 	unsigned long		util_cfs;
-	unsigned long		util_rt;	/* android: rq->rt_avg estimate */
 	unsigned long		util_dl;
+	unsigned long		util_rt;
 	unsigned long		max;
 
 	/* The field below is for single-CPU policies only: */
@@ -217,41 +217,28 @@ static unsigned int get_next_freq(struct sugov_policy *sg_policy,
 	return cpufreq_driver_resolve_freq(policy, freq);
 }
 
-/*
- * @locked: the caller holds sg_cpu's rq->lock (the CPU whose update hook runs);
- * only then may rq->rt_avg be aged here. Other CPUs of a shared policy are
- * read without their lock, as mainline reads their CFS/DL state.
- */
-static void sugov_get_util(struct sugov_cpu *sg_cpu, u64 time, bool locked)
+static void sugov_get_util(struct sugov_cpu *sg_cpu)
 {
 	struct rq *rq = cpu_rq(sg_cpu->cpu);
-	unsigned long max_cap, rt;
-	s64 delta;
 
-	max_cap = arch_scale_cpu_capacity(NULL, sg_cpu->cpu);
-
-	/* android: util_rt is estimated from rq->rt_avg (until the PELT RT signal) */
-	if (locked)
-		sched_avg_update(rq);
-	delta = time - READ_ONCE(rq->age_stamp);
-	if (unlikely(delta < 0))
-		delta = 0;
-	rt = div64_u64(READ_ONCE(rq->rt_avg), sched_avg_period() + delta);
-	rt = (rt * max_cap) >> SCHED_CAPACITY_SHIFT;
-
-	sg_cpu->max = max_cap;
+	sg_cpu->max = arch_scale_cpu_capacity(NULL, sg_cpu->cpu);
 	/* android: schedtune-boosted CFS utilization */
 	sg_cpu->util_cfs = sched_boosted_cpu_util(sg_cpu->cpu);
-	sg_cpu->util_rt  = rt;
 	sg_cpu->util_dl  = cpu_util_dl(rq);
+	sg_cpu->util_rt  = cpu_util_rt(rq);
 }
 
 static unsigned long sugov_aggregate_util(struct sugov_cpu *sg_cpu)
 {
 	struct rq *rq = cpu_rq(sg_cpu->cpu);
+	unsigned long util;
 
 	if (rt_rq_is_runnable(&rq->rt))
 		return sg_cpu->max;
+
+	util = sg_cpu->util_dl;
+	util += sg_cpu->util_cfs;
+	util += sg_cpu->util_rt;
 
 	/*
 	 * Utilization required by DEADLINE must always be granted while, for
@@ -263,8 +250,7 @@ static unsigned long sugov_aggregate_util(struct sugov_cpu *sg_cpu)
 	 * util_cfs + util_dl as requested freq. However, cpufreq is not yet
 	 * ready for such an interface. So, we only do the latter for now.
 	 */
-	/* android: + util_rt, the rq->rt_avg estimate of past RT activity */
-	return min(sg_cpu->max, (sg_cpu->util_dl + sg_cpu->util_rt + sg_cpu->util_cfs));
+	return min(sg_cpu->max, util);
 }
 
 /**
@@ -442,7 +428,7 @@ static void sugov_update_single(struct update_util_data *hook, u64 time,
 
 	busy = sugov_cpu_is_busy(sg_cpu);
 
-	sugov_get_util(sg_cpu, time, true);
+	sugov_get_util(sg_cpu);
 	max = sg_cpu->max;
 	util = sugov_aggregate_util(sg_cpu);
 	sugov_iowait_apply(sg_cpu, time, &util, &max);
@@ -483,7 +469,7 @@ static unsigned int sugov_next_freq_shared(struct sugov_cpu *sg_cpu, u64 time)
 		struct sugov_cpu *j_sg_cpu = &per_cpu(sugov_cpu, j);
 		unsigned long j_util, j_max;
 
-		sugov_get_util(j_sg_cpu, time, j_sg_cpu == sg_cpu);
+		sugov_get_util(j_sg_cpu);
 		j_max = j_sg_cpu->max;
 		j_util = sugov_aggregate_util(j_sg_cpu);
 		sugov_iowait_apply(j_sg_cpu, time, &j_util, &j_max);
