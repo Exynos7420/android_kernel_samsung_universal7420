@@ -1593,6 +1593,45 @@ static void __init init_uclamp_rq(struct rq *rq)
 	rq->uclamp_flags = UCLAMP_FLAG_IDLE;
 }
 
+#ifdef CONFIG_SMP
+unsigned int uclamp_task(struct task_struct *p)
+{
+	unsigned long util;
+
+	util = task_util_est(p);
+	util = max(util, uclamp_eff_value(p, UCLAMP_MIN));
+	util = min(util, uclamp_eff_value(p, UCLAMP_MAX));
+
+	return util;
+}
+
+bool uclamp_boosted(struct task_struct *p)
+{
+	return uclamp_eff_value(p, UCLAMP_MIN) > 0;
+}
+
+bool uclamp_latency_sensitive(struct task_struct *p)
+{
+#ifdef CONFIG_UCLAMP_TASK_GROUP
+	struct cgroup_subsys_state *css;
+	struct task_group *tg;
+	bool ls = false;
+
+	rcu_read_lock();
+	css = task_css(p, cpu_cgrp_id);
+	if (css) {
+		tg = container_of(css, struct task_group, css);
+		ls = tg->latency_sensitive;
+	}
+	rcu_read_unlock();
+
+	return ls;
+#else
+	return false;
+#endif
+}
+#endif /* CONFIG_SMP */
+
 static void __init init_uclamp(void)
 {
 	struct uclamp_se uc_max = {};
@@ -1630,6 +1669,25 @@ static void __setscheduler_uclamp(struct task_struct *p,
 				  const struct sched_attr *attr) { }
 static inline void uclamp_fork(struct task_struct *p) { }
 static inline void uclamp_post_fork(struct task_struct *p) { }
+
+#ifdef CONFIG_SMP
+unsigned int uclamp_task(struct task_struct *p)
+{
+	return task_util_est(p);
+}
+
+bool uclamp_boosted(struct task_struct *p)
+{
+	return false;
+}
+
+bool uclamp_latency_sensitive(struct task_struct *p)
+{
+	return false;
+}
+#endif /* CONFIG_SMP */
+
+
 static inline void init_uclamp(void) { }
 #endif /* CONFIG_UCLAMP_TASK */
 

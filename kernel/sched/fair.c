@@ -2370,7 +2370,7 @@ static inline unsigned long _task_util_est(struct task_struct *p)
 	return max(ue.ewma, (ue.enqueued & ~UTIL_AVG_UNCHANGED));
 }
 
-static inline unsigned long task_util_est(struct task_struct *p)
+unsigned long task_util_est(struct task_struct *p)
 {
 	return max(task_util(p), _task_util_est(p));
 }
@@ -5197,10 +5197,9 @@ static inline unsigned long cpu_util(int cpu)
 
 
 
-#ifdef CONFIG_CGROUP_SCHEDTUNE
 /*
- * Latency-first CPU selection for tasks in a schedtune group with
- * prefer_idle set (top-app on Android). Backported in spirit from Android's
+ * Latency-first CPU selection for latency-sensitive tasks (cpu cgroup
+ * uclamp.latency_sensitive, top-app on Android; was schedtune.prefer_idle). Backported in spirit from Android's
  * find_best_target() case A: take the first idle CPU on which the (boosted)
  * task fits, exploring the highest CPU ids (the big cluster) first, else the
  * non-idle CPU with the most spare capacity that already runs at a high
@@ -5208,7 +5207,7 @@ static inline unsigned long cpu_util(int cpu)
  */
 static int find_idle_target(struct task_struct *p)
 {
-	unsigned long min_util = boosted_task_util(p);
+	unsigned long min_util = uclamp_task(p);
 	unsigned long max_spare = 0;
 	int spare_cpu = -1, active_cpu = -1, idle_fallback = -1;
 	unsigned long best_active_util = ULONG_MAX;
@@ -5268,7 +5267,6 @@ static int find_idle_target(struct task_struct *p)
 		return idle_fallback;
 	return active_cpu;
 }
-#endif /* CONFIG_CGROUP_SCHEDTUNE */
 
 
 
@@ -5492,22 +5490,21 @@ compute_energy(struct task_struct *p, int dst_cpu, struct perf_domain *pd)
  */
 
 /*
- * prefer_idle (schedtune.prefer_idle, top-app on Android): latency first. Like
- * android's EAS (find_best_target() case A; android-4.19's
- * select_cpu_candidates() with EAS_PREFER_IDLE), such a task gets an idle CPU
- * on which its boosted utilization fits (find_idle_target(), unchanged from the
- * 3.18 path) instead of the energy-based choice. Only while the root domain is
+ * prefer_idle (cpu cgroup uclamp.latency_sensitive, top-app on Android; was
+ * schedtune.prefer_idle): latency first. Like android's EAS
+ * (find_best_target() case A; android-4.19's select_cpu_candidates() with
+ * EAS_PREFER_IDLE), such a task gets an idle CPU on which its clamped
+ * utilization (uclamp_task()) fits (find_idle_target(), the 3.18 path)
+ * instead of the energy-based choice. Only while the root domain is
  * not overutilized, as before (the 3.18 path ran it from energy_aware_wake_cpu()
  * under !system_overutilized()); otherwise the regular wake-up path spreads
  * anyway. Returns -1 when not applicable or when no CPU fits.
  */
 static int eas_prefer_idle_cpu(struct task_struct *p, int this_cpu)
 {
-#ifdef CONFIG_CGROUP_SCHEDTUNE
-	if (sched_feat(EAS_PREFER_IDLE) && schedtune_prefer_idle(p) > 0 &&
+	if (sched_feat(EAS_PREFER_IDLE) && uclamp_latency_sensitive(p) &&
 	    !READ_ONCE(cpu_rq(this_cpu)->rd->overutilized))
 		return find_idle_target(p);
-#endif
 	return -1;
 }
 
