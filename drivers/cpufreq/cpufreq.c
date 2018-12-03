@@ -1932,6 +1932,8 @@ static int __cpufreq_set_policy(struct cpufreq_policy *data,
 				ret = -EINVAL;
 				goto error_out;
 			}
+			pr_debug("cpufreq: governor change\n");
+			sched_cpufreq_governor_change(data, old_gov);
 			/* might be a policy change, too, so fall through */
 		}
 		pr_debug("governor: change or update limits\n");
