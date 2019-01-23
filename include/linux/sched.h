@@ -1105,13 +1105,15 @@ struct util_est {
 
 /*
  * The load_avg/util_avg accumulates an infinite geometric series.
- * 1) load_avg factors frequency scaling into the amount of time that a
- * sched_entity is runnable on a rq into its weight. For cfs_rq, it is the
- * aggregated such weights of all runnable and blocked sched_entities.
- * 2) util_avg factors frequency and cpu capacity scaling into the amount of time
- * that a sched_entity is running on a CPU, in the range [0..SCHED_CAPACITY_SCALE].
- * For cfs_rq, it is the aggregated such times of all runnable and
- * blocked sched_entities.
+ * 1) load_avg is the amount of time that a sched_entity is runnable on a rq
+ * times its weight. For cfs_rq, it is the aggregated such weights of all
+ * runnable and blocked sched_entities.
+ * 2) util_avg is the amount of time that a sched_entity is running on a CPU,
+ * in the range [0..SCHED_CAPACITY_SCALE]. For cfs_rq, it is the aggregated
+ * such times of all runnable and blocked sched_entities.
+ * load_avg and util_avg don't direcly factor frequency scaling and CPU
+ * capacity scaling. The scaling is done through the rq_clock_pelt that
+ * is used for computing those signals (see update_rq_clock_pelt())
  * The 64 bit load_sum can:
  * 1) for cfs_rq, afford 4353082796 (=2^64/47742/88761) entities with
  * the highest weight (=88761) always runnable, we should not overflow
