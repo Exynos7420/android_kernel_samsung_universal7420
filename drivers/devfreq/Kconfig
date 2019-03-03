@@ -201,6 +201,64 @@ config ARM_EXYNOS_BUS_DEVFREQ_SYSFS_MAX_TEMP
 	help
 	 This option expose sysfs which show max temperature level
 
+config DEVFREQ_BOOST
+	bool "Devfreq Boost"
+	help
+	  Boosts enumerated devfreq devices upon input, and allows for boosting
+	  specific devfreq devices on other custom events. The boost frequencies
+	  for this driver should be set so that frame drops are near-zero at the
+	  boosted frequencies and power consumption is minimized at said
+	  frequencies. The goal of this driver is to provide an interface to
+	  achieve optimal device performance by requesting boosts on key events,
+	  such as when a frame is ready to rendered to the display.
+
+	  On Exynos the boosts are placed as Samsung PM QoS requests on the bus
+	  throughput classes that the simple_exynos governor obeys.
+
+if DEVFREQ_BOOST
+
+config DEVFREQ_INPUT_BOOST_DURATION_MS
+	int "Input boost duration"
+	default "100"
+	help
+	  Input boost duration in milliseconds for all boostable devices.
+
+config DEVFREQ_WAKE_BOOST_DURATION_MS
+	int "Wake boost duration"
+	default "1000"
+	help
+	  Wake boost duration in milliseconds for all boostable devices.
+
+config DEVFREQ_EXYNOS_MIF_BOOST_FREQ
+	int "Boost freq for the Exynos MIF (memory) bus"
+	default "0"
+	help
+	  Input boost frequency in kHz for the Exynos MIF bus
+	  (PM_QOS_BUS_THROUGHPUT). 0 disables it.
+
+config DEVFREQ_EXYNOS_MIF_MAX_BOOST_FREQ
+	int "Max-boost freq for the Exynos MIF (memory) bus"
+	default "0"
+	help
+	  Max-boost (wake boost) frequency in kHz for the Exynos MIF bus.
+	  0 disables it.
+
+config DEVFREQ_EXYNOS_INT_BOOST_FREQ
+	int "Boost freq for the Exynos INT (interconnect) bus"
+	default "0"
+	help
+	  Input boost frequency in kHz for the Exynos INT bus
+	  (PM_QOS_DEVICE_THROUGHPUT). 0 disables it.
+
+config DEVFREQ_EXYNOS_INT_MAX_BOOST_FREQ
+	int "Max-boost freq for the Exynos INT (interconnect) bus"
+	default "0"
+	help
+	  Max-boost (wake boost) frequency in kHz for the Exynos INT bus.
+	  0 disables it.
+
+endif
+
 endif # PM_DEVFREQ
 
 config DISABLE_DRAM_PBR
