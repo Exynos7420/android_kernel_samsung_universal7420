@@ -27,6 +27,7 @@
 
 #include <linux/types.h>
 #include <linux/module.h>
+#include <linux/numa.h>
 #include <linux/pci.h>
 #include <linux/netdevice.h>
 #include <linux/vmalloc.h>

@@ -11,6 +11,7 @@
 #include <linux/export.h>
 #include <linux/memblock.h>
 
+#include <linux/numa.h>
 #include <asm/lppaca.h>
 #include <asm/paca.h>
 #include <asm/sections.h>

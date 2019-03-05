@@ -10,6 +10,7 @@
 #include <linux/mm.h>
 
 #include <asm/pgtable.h>
+#include <linux/numa.h>
 #include <asm/uaccess.h>
 
 static struct signal_struct init_signals = INIT_SIGNALS(init_signals);

@@ -252,7 +252,7 @@ static void initialize_distance_lookup_table(int nid,
  */
 static int associativity_to_nid(const unsigned int *associativity)
 {
-	int nid = -1;
+	int nid = NUMA_NO_NODE;
 
 	if (min_common_depth == -1)
 		goto out;
@@ -262,7 +262,7 @@ static int associativity_to_nid(const unsigned int *associativity)
 
 	/* POWER4 LPAR uses 0xffff as invalid node */
 	if (nid == 0xffff || nid >= MAX_NUMNODES)
-		nid = -1;
+		nid = NUMA_NO_NODE;
 
 	if (nid > 0 && associativity[0] >= distance_ref_points_depth)
 		initialize_distance_lookup_table(nid, associativity);
@@ -276,7 +276,7 @@ out:
  */
 static int of_node_to_nid_single(struct device_node *device)
 {
-	int nid = -1;
+	int nid = NUMA_NO_NODE;
 	const unsigned int *tmp;
 
 	tmp = of_get_associativity(device);
@@ -289,7 +289,7 @@ static int of_node_to_nid_single(struct device_node *device)
 int of_node_to_nid(struct device_node *device)
 {
 	struct device_node *tmp;
-	int nid = -1;
+	int nid = NUMA_NO_NODE;
 
 	of_node_get(device);
 	while (device) {
@@ -1140,7 +1140,7 @@ static int hot_add_drconf_scn_to_nid(struct device_node *memory,
 	unsigned int drconf_cell_cnt, rc;
 	unsigned long lmb_size;
 	struct assoc_arrays aa;
-	int nid = -1;
+	int nid = NUMA_NO_NODE;
 
 	drconf_cell_cnt = of_get_drconf_memory(memory, &dm);
 	if (!drconf_cell_cnt)
@@ -1184,7 +1184,7 @@ static int hot_add_drconf_scn_to_nid(struct device_node *memory,
 int hot_add_node_scn_to_nid(unsigned long scn_addr)
 {
 	struct device_node *memory;
-	int nid = -1;
+	int nid = NUMA_NO_NODE;
 
 	for_each_node_by_type(memory, "memory") {
 		unsigned long start, size;

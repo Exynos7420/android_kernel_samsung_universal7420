@@ -25,6 +25,7 @@
 #include <linux/page-isolation.h>
 
 #include <asm/page.h>
+#include <linux/numa.h>
 #include <asm/pgtable.h>
 #include <asm/tlb.h>
 

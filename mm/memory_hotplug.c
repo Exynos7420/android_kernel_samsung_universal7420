@@ -868,7 +868,7 @@ static void node_states_check_changes_online(unsigned long nr_pages,
 	if (zone_idx(zone) <= zone_last && !node_state(nid, N_NORMAL_MEMORY))
 		arg->status_change_nid_normal = nid;
 	else
-		arg->status_change_nid_normal = -1;
+		arg->status_change_nid_normal = NUMA_NO_NODE;
 
 #ifdef CONFIG_HIGHMEM
 	/*
@@ -887,7 +887,7 @@ static void node_states_check_changes_online(unsigned long nr_pages,
 	if (zone_idx(zone) <= zone_last && !node_state(nid, N_HIGH_MEMORY))
 		arg->status_change_nid_high = nid;
 	else
-		arg->status_change_nid_high = -1;
+		arg->status_change_nid_high = NUMA_NO_NODE;
 #else
 	arg->status_change_nid_high = arg->status_change_nid_normal;
 #endif
@@ -900,7 +900,7 @@ static void node_states_check_changes_online(unsigned long nr_pages,
 	if (!node_state(nid, N_MEMORY))
 		arg->status_change_nid = nid;
 	else
-		arg->status_change_nid = -1;
+		arg->status_change_nid = NUMA_NO_NODE;
 }
 
 static void node_states_set_node(int node, struct memory_notify *arg)
@@ -1436,7 +1436,7 @@ static void node_states_check_changes_offline(unsigned long nr_pages,
 	if (zone_idx(zone) <= zone_last && nr_pages >= present_pages)
 		arg->status_change_nid_normal = zone_to_nid(zone);
 	else
-		arg->status_change_nid_normal = -1;
+		arg->status_change_nid_normal = NUMA_NO_NODE;
 
 #ifdef CONFIG_HIGHMEM
 	/*
@@ -1457,7 +1457,7 @@ static void node_states_check_changes_offline(unsigned long nr_pages,
 	if (zone_idx(zone) <= zone_last && nr_pages >= present_pages)
 		arg->status_change_nid_high = zone_to_nid(zone);
 	else
-		arg->status_change_nid_high = -1;
+		arg->status_change_nid_high = NUMA_NO_NODE;
 #else
 	arg->status_change_nid_high = arg->status_change_nid_normal;
 #endif
@@ -1478,7 +1478,7 @@ static void node_states_check_changes_offline(unsigned long nr_pages,
 	if (nr_pages >= present_pages)
 		arg->status_change_nid = zone_to_nid(zone);
 	else
-		arg->status_change_nid = -1;
+		arg->status_change_nid = NUMA_NO_NODE;
 }
 
 static void node_states_clear_node(int node, struct memory_notify *arg)
