@@ -33,6 +33,14 @@ extern char trace_cgroup_path[TRACE_CGROUP_PATH_LEN];
 		}							\
 	} while (0)
 
+extern struct mutex cgroup_mutex;
+extern spinlock_t css_set_lock;
+
+static inline bool cgroup_is_dead(const struct cgroup *cgrp)
+{
+	return !(cgrp->self.flags & CSS_ONLINE);
+}
+
 int __cgroup_task_count(const struct cgroup *cgrp);
 
 #endif /* __CGROUP_INTERNAL_H */
