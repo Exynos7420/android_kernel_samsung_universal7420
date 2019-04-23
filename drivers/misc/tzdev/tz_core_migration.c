@@ -106,7 +106,7 @@ static struct task_struct *tzdev_get_next_thread(cpumask_t *mask)
 
 	read_lock(&tasklist_lock);
 	while_each_thread(current, tmp) {
-		if (cpumask_equal(&tmp->cpus_allowed, mask))
+		if (cpumask_equal(tmp->cpus_ptr, mask))
 			continue;
 		child = tmp;
 		get_task_struct(child);
