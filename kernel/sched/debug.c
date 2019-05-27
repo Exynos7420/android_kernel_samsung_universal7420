@@ -502,11 +502,6 @@ do {									\
 	PN(next_balance);
 	P(curr->pid);
 	PN(clock);
-	P(cpu_load[0]);
-	P(cpu_load[1]);
-	P(cpu_load[2]);
-	P(cpu_load[3]);
-	P(cpu_load[4]);
 #ifdef CONFIG_SMP
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_orig", sched_capacity_orig(cpu));
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_curr", sched_capacity_curr(cpu));
