@@ -2475,10 +2475,18 @@ unsigned long nr_iowait_cpu(int cpu)
 	return atomic_read(&this->nr_iowait);
 }
 
+/*
+ * 3.10 cpuidle menu helper (mainline: get_iowait_load(), removed). rq->cpu_load[]
+ * is gone: return the CPU's runnable load (what cpu_load[0] tracked at each tick,
+ * mainline cpu_runnable_load()).
+ */
 unsigned long this_cpu_load(void)
 {
-	struct rq *this = this_rq();
-	return this->cpu_load[0];
+#ifdef CONFIG_SMP
+	return READ_ONCE(this_rq()->cfs.avg.runnable_load_avg);
+#else
+	return scale_load_down(this_rq()->cfs.load.weight);
+#endif
 }
 
 #ifdef CONFIG_SMP
@@ -2616,7 +2624,6 @@ void scheduler_tick(void)
 
 	update_rq_clock(rq);
 	curr->sched_class->task_tick(rq, curr, 0);
-	cpu_load_update_active(rq);
 	sched_freq_tick(cpu);
 
 	calc_global_load_tick(rq);
