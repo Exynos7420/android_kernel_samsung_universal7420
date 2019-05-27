@@ -805,7 +805,6 @@ struct rq {
 	 * remote CPUs use both these fields when doing load calculation.
 	 */
 	unsigned int		nr_running;
-	#define CPU_LOAD_IDX_MAX 5	/* only for the sd *_idx sysctl bounds (debug.c), removed with them */
 #ifdef CONFIG_NO_HZ_COMMON
 #ifdef CONFIG_SMP
 	unsigned long		last_load_update_tick;

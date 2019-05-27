@@ -47,11 +47,6 @@ const struct cpumask *arch_slow_cpu_mask(void);
 	.busy_factor		= 64,					\
 	.imbalance_pct		= 125,					\
 	.cache_nice_tries	= 1,					\
-	.busy_idx		= 2,					\
-	.idle_idx		= 1,					\
-	.newidle_idx		= 0,					\
-	.wake_idx		= 0,					\
-	.forkexec_idx		= 0,					\
 									\
 	.flags			= 0*SD_LOAD_BALANCE			\
 				| 1*SD_BALANCE_NEWIDLE			\
