@@ -582,4 +582,7 @@ config OLD_SIGACTION
 config COMPAT_OLD_SIGACTION
 	bool
 
+config ARCH_SUPPORTS_RT
+	bool
+
 source "kernel/gcov/Kconfig"
