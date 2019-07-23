@@ -180,7 +180,7 @@ init_cpu_capacity_callback(struct notifier_block *nb,
 	if (!raw_capacity)
 		return 0;
 
-	if (val != CPUFREQ_NOTIFY)
+	if (val != CPUFREQ_START)
 		return 0;
 
 	cpulist_scnprintf(related, sizeof(related), policy->related_cpus);
