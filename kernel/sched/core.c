@@ -383,7 +383,7 @@ static void __hrtick_restart(struct rq *rq)
 {
 	struct hrtimer *timer = &rq->hrtick_timer;
 
-	sched_hrtimer_start_expires(timer, HRTIMER_MODE_ABS_PINNED);
+	sched_hrtimer_start_expires(timer, HRTIMER_MODE_ABS_PINNED_HARD);
 }
 
 /*
@@ -460,7 +460,7 @@ static __init void init_hrtick(void)
 void hrtick_start(struct rq *rq, u64 delay)
 {
 	sched_hrtimer_start(&rq->hrtick_timer, ns_to_ktime(delay),
-			    HRTIMER_MODE_REL_PINNED);
+			    HRTIMER_MODE_REL_PINNED_HARD);
 }
 
 static inline void init_hrtick(void)
@@ -478,7 +478,7 @@ static void init_rq_hrtick(struct rq *rq)
 	rq->hrtick_csd.info = rq;
 #endif
 
-	hrtimer_init(&rq->hrtick_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_init(&rq->hrtick_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL_HARD);
 	rq->hrtick_timer.function = hrtick;
 }
 #else	/* CONFIG_SCHED_HRTICK */
