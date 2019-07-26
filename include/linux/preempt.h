@@ -24,7 +24,7 @@
 
 #define preempt_count()	(current_thread_info()->preempt_count)
 
-#ifdef CONFIG_PREEMPT
+#ifdef CONFIG_PREEMPTION
 
 asmlinkage void preempt_schedule(void);
 
@@ -49,12 +49,12 @@ do { \
 
 #endif /* CONFIG_CONTEXT_TRACKING */
 
-#else /* !CONFIG_PREEMPT */
+#else /* !CONFIG_PREEMPTION */
 
 #define preempt_check_resched()		do { } while (0)
 #define preempt_check_resched_context()	do { } while (0)
 
-#endif /* CONFIG_PREEMPT */
+#endif /* CONFIG_PREEMPTION */
 
 
 #ifdef CONFIG_PREEMPT_COUNT
