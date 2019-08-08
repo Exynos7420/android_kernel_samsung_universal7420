@@ -1366,10 +1366,11 @@ static int			sched_domains_curr_level;
 int				sched_max_numa_distance;
 static int			*sched_domains_numa_distance;
 static struct cpumask		***sched_domains_numa_masks;
+int __read_mostly		node_reclaim_distance = RECLAIM_DISTANCE;
 
 static inline int sd_local_flags(int level)
 {
-	if (sched_domains_numa_distance[level] > RECLAIM_DISTANCE)
+	if (sched_domains_numa_distance[level] > node_reclaim_distance)
 		return 0;
 
 	return SD_BALANCE_EXEC | SD_BALANCE_FORK | SD_WAKE_AFFINE;
