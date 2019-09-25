@@ -85,6 +85,7 @@
 #define MADV_DODUMP	17		/* Clear the MADV_NODUMP flag */
 
 #define MADV_COLD	20		/* deactivate these pages */
+#define MADV_PAGEOUT	21		/* reclaim these pages */
 
 /* compatibility flags */
 #define MAP_FILE	0

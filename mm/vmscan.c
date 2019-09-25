@@ -1775,6 +1775,62 @@ static void shrink_active_list(unsigned long nr_to_scan,
 	free_hot_cold_page_list(&l_hold, 1);
 }
 
+unsigned long reclaim_pages(struct list_head *page_list)
+{
+	struct zone *zone = NULL;
+	unsigned long nr_reclaimed = 0;
+	LIST_HEAD(zone_page_list);
+	unsigned long dummy1 = 0, dummy2 = 0, dummy3 = 0, dummy4 = 0, dummy5 = 0;
+	struct page *page;
+	struct scan_control sc = {
+		.gfp_mask = GFP_KERNEL,
+		.priority = DEF_PRIORITY,
+		.may_writepage = 1,
+		.may_unmap = 1,
+		.may_swap = 1,
+	};
+
+	while (!list_empty(page_list)) {
+		page = lru_to_page(page_list);
+		if (!zone) {
+			zone = page_zone(page);
+			INIT_LIST_HEAD(&zone_page_list);
+		}
+
+		if (zone == page_zone(page)) {
+			ClearPageActive(page);
+			list_move(&page->lru, &zone_page_list);
+			continue;
+		}
+
+		nr_reclaimed += shrink_page_list(&zone_page_list, zone,
+						&sc, TTU_UNMAP,
+						&dummy1, &dummy2, &dummy3,
+						&dummy4, &dummy5, false);
+		while (!list_empty(&zone_page_list)) {
+			page = lru_to_page(&zone_page_list);
+			list_del(&page->lru);
+			putback_lru_page(page);
+		}
+
+		zone = NULL;
+	}
+
+	if (!list_empty(&zone_page_list)) {
+		nr_reclaimed += shrink_page_list(&zone_page_list, zone,
+						&sc, TTU_UNMAP,
+						&dummy1, &dummy2, &dummy3,
+						&dummy4, &dummy5, false);
+		while (!list_empty(&zone_page_list)) {
+			page = lru_to_page(&zone_page_list);
+			list_del(&page->lru);
+			putback_lru_page(page);
+		}
+	}
+
+	return nr_reclaimed;
+}
+
 #ifdef CONFIG_SWAP
 static int inactive_anon_is_low_global(struct zone *zone)
 {
