@@ -11,6 +11,16 @@
 #define BITS_TO_LONGS(nr)	DIV_ROUND_UP(nr, BITS_PER_BYTE * sizeof(long))
 #endif
 
+/* Set bits in the first 'n' bytes when loaded from memory */
+#include <asm/byteorder.h>	/* 3.10: __LITTLE_ENDIAN must be defined here */
+#ifdef __LITTLE_ENDIAN
+#  define aligned_byte_mask(n) ((1UL << 8*(n))-1)
+#else
+#  define aligned_byte_mask(n) (~0xffUL << (BITS_PER_LONG - 8 - 8*(n)))
+#endif
+
+#define BITS_PER_TYPE(type) (sizeof(type) * BITS_PER_BYTE)
+
 /*
  * Create a contiguous bitmask starting at bit position @l and ending at
  * position @h. For example
