@@ -1986,7 +1986,7 @@ static void mode_auto_change_minlock(struct work_struct *work)
 #endif
 
 #ifdef CONFIG_CPU_FREQ_DEFAULT_GOV_INTERACTIVE
-fs_initcall(cpufreq_interactive_init);
+core_initcall(cpufreq_interactive_init);
 #else
 module_init(cpufreq_interactive_init);
 #endif
