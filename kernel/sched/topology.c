@@ -1983,6 +1983,9 @@ static int build_sched_domains(const struct cpumask *cpu_map,
 	int i, ret = -ENOMEM;
 	bool has_asym = false;
 
+	if (WARN_ON(cpumask_empty(cpu_map)))
+		goto error;
+
 	alloc_state = __visit_domain_allocation_hell(&d, cpu_map);
 	if (alloc_state != sa_rootdomain)
 		goto error;
