@@ -2357,6 +2357,20 @@ static inline unsigned long task_util_est(struct task_struct *p)
 	return max(task_util(p), _task_util_est(p));
 }
 
+#ifdef CONFIG_UCLAMP_TASK
+static inline unsigned long uclamp_task_util(struct task_struct *p)
+{
+	return clamp(task_util_est(p),
+		     uclamp_eff_value(p, UCLAMP_MIN),
+		     uclamp_eff_value(p, UCLAMP_MAX));
+}
+#else
+static inline unsigned long uclamp_task_util(struct task_struct *p)
+{
+	return task_util_est(p);
+}
+#endif
+
 static inline void util_est_enqueue(struct cfs_rq *cfs_rq,
 				    struct task_struct *p)
 {
@@ -2466,9 +2480,17 @@ done:
 	WRITE_ONCE(p->se.avg.util_est, ue);
 }
 
+static inline unsigned long boosted_task_util(struct task_struct *task);
+
+/*
+ * Backport: the fit test also honours the schedtune boost (android-4.19 fits
+ * boosted_task_util()): the task needs max(uclamp-clamped util_est, schedtune
+ * boosted util).
+ */
 static inline int task_fits_capacity(struct task_struct *p, long capacity)
 {
-	return fits_capacity(task_util_est(p), capacity);
+	return fits_capacity(max(uclamp_task_util(p), boosted_task_util(p)),
+			     capacity);
 }
 
 static inline void update_misfit_status(struct task_struct *p, struct rq *rq)
