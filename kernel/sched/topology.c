@@ -474,7 +474,7 @@ void rq_attach_root(struct rq *rq, struct root_domain *rd)
 	/*
 	 * 3.10 still has separate RCU flavours and this kernel is PREEMPT_RCU:
 	 * call_rcu() would not wait for the irq/preempt-disabled readers of
-	 * rq->rd (wake_cap(), RT push IPIs, ...). Mainline switched to
+	 * rq->rd (find_energy_efficient_cpu(), RT push IPIs, ...). Mainline switched to
 	 * call_rcu() only after the 4.20 flavour consolidation.
 	 */
 	if (old_rd)
