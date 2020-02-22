@@ -27,6 +27,7 @@
 #include <linux/slab.h>
 #include <linux/cpu.h>
 #include <linux/cpu_cooling.h>
+#include <linux/sched/topology.h>
 
 static DEFINE_IDR(cpufreq_idr);
 static DEFINE_MUTEX(cooling_cpufreq_lock);
@@ -249,9 +250,10 @@ static unsigned int get_cpu_frequency(unsigned int cpu, unsigned long level)
 static int cpufreq_apply_cooling(struct cpufreq_cooling_device *cpufreq_device,
 				 unsigned long cooling_state)
 {
-	unsigned int cpuid, clip_freq;
+	unsigned int cpuid, clip_freq, max_freq;
 	struct cpumask *mask = &cpufreq_device->allowed_cpus;
 	unsigned int cpu = cpumask_any(mask);
+	unsigned long max_capacity, capacity;
 
 
 	/* Check if the old cooling action is same as new cooling action */
@@ -272,6 +274,15 @@ static int cpufreq_apply_cooling(struct cpufreq_cooling_device *cpufreq_device,
 	}
 
 	notify_device = NOTIFY_INVALID;
+
+	/* cooling level 0 is the highest frequency, cpuinfo.max_freq */
+	max_freq = get_cpu_frequency(cpu, 0);
+	if (max_freq) {
+		max_capacity = arch_scale_cpu_capacity(cpu);
+		capacity = min(clip_freq, max_freq) * max_capacity;
+		capacity /= max_freq;
+		arch_set_thermal_pressure(mask, max_capacity - capacity);
+	}
 
 	return 0;
 }
