@@ -1145,14 +1145,17 @@ struct util_est {
 } __attribute__((__aligned__(sizeof(u64))));
 
 /*
- * The load_avg/util_avg accumulates an infinite geometric series.
+ * The load_avg/runnable_avg/util_avg accumulates an infinite geometric series.
  * 1) load_avg is the amount of time that a sched_entity is runnable on a rq
  * times its weight. For cfs_rq, it is the aggregated such weights of all
  * runnable and blocked sched_entities.
- * 2) util_avg is the amount of time that a sched_entity is running on a CPU,
+ * 2) runnable_avg = runnable% * SCHED_CAPACITY_SCALE (unweighted). For
+ * cfs_rq, it is the aggregated value of all runnable and blocked
+ * sched_entities.
+ * 3) util_avg is the amount of time that a sched_entity is running on a CPU,
  * in the range [0..SCHED_CAPACITY_SCALE]. For cfs_rq, it is the aggregated
  * such times of all runnable and blocked sched_entities.
- * load_avg and util_avg don't direcly factor frequency scaling and CPU
+ * The load/runnable/util_avg doesn't direcly factor frequency scaling and CPU
  * capacity scaling. The scaling is done through the rq_clock_pelt that
  * is used for computing those signals (see update_rq_clock_pelt())
  * The 64 bit load_sum can:
@@ -1163,9 +1166,11 @@ struct util_est {
 struct sched_avg {
 	u64			last_update_time;
 	u64			load_sum;
+	u64			runnable_sum;
 	u32			util_sum;
 	u32			period_contrib;
 	unsigned long		load_avg;
+	unsigned long		runnable_avg;
 	unsigned long		util_avg;
 	struct util_est		util_est;
 	/*
@@ -1237,6 +1242,8 @@ struct sched_entity {
 	struct cfs_rq		*cfs_rq;
 	/* rq "owned" by this entity/group: */
 	struct cfs_rq		*my_q;
+	/* cached value of my_q->h_nr_running */
+	unsigned long		runnable_weight;
 #endif
 
 #ifdef CONFIG_SMP
