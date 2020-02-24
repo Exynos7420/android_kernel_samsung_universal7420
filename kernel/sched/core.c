@@ -822,7 +822,6 @@ static void set_load_weight(struct task_struct *p, bool update_load)
 	if (task_has_idle_policy(p)) {
 		load->weight = scale_load(WEIGHT_IDLEPRIO);
 		load->inv_weight = WMULT_IDLEPRIO;
-		p->se.runnable_weight = load->weight;
 		return;
 	}
 
@@ -835,7 +834,6 @@ static void set_load_weight(struct task_struct *p, bool update_load)
 	} else {
 		load->weight = scale_load(sched_prio_to_weight[prio]);
 		load->inv_weight = sched_prio_to_wmult[prio];
-		p->se.runnable_weight = load->weight;
 	}
 }
 
@@ -2996,13 +2994,13 @@ unsigned long nr_iowait_cpu(int cpu)
 
 /*
  * 3.10 cpuidle menu helper (mainline: get_iowait_load(), removed). rq->cpu_load[]
- * is gone: return the CPU's runnable load (what cpu_load[0] tracked at each tick,
- * mainline cpu_runnable_load()).
+ * and the runnable load average are gone: return the CPU's load average
+ * (mainline cpu_load(), which replaced cpu_runnable_load() in the load balancer).
  */
 unsigned long this_cpu_load(void)
 {
 #ifdef CONFIG_SMP
-	return READ_ONCE(this_rq()->cfs.avg.runnable_load_avg);
+	return READ_ONCE(this_rq()->cfs.avg.load_avg);
 #else
 	return scale_load_down(this_rq()->cfs.load.weight);
 #endif
@@ -3181,7 +3179,7 @@ static ssize_t heavy_task_cpu_show(struct device *dev,
         struct rq *rq = cpu_rq(cpu);
         struct task_struct *p = rq->curr;
         task_util = (long unsigned int)p->se.avg.load_avg;
-        cfs_load = (long unsigned int)rq->cfs.avg.runnable_load_avg;
+        cfs_load = (long unsigned int)rq->cfs.avg.load_avg;
         no_task = (long unsigned int)rq->cfs.h_nr_running;
 
         if(task_util > HEAVY_TASK_LOAD_THRESHOLD)
