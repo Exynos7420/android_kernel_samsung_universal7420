@@ -39,8 +39,7 @@ int cluster_to_logical_mask(unsigned int socket_id, cpumask_t *cluster_mask);
 	.imbalance_pct		= 125,					\
 	.cache_nice_tries	= 1,					\
 									\
-	.flags			= 0*SD_LOAD_BALANCE			\
-				| 1*SD_BALANCE_NEWIDLE			\
+	.flags			= 1*SD_BALANCE_NEWIDLE			\
 				| 1*SD_BALANCE_EXEC			\
 				| 1*SD_BALANCE_FORK			\
 				| 0*SD_BALANCE_WAKE			\

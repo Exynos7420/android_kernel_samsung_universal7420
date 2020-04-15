@@ -1401,8 +1401,7 @@ sd_numa_init(struct sched_domain_topology_level *tl, int cpu)
 		.imbalance_pct		= 125,
 		.cache_nice_tries	= 2,
 
-		.flags			= 1*SD_LOAD_BALANCE
-					| 1*SD_BALANCE_NEWIDLE
+		.flags			= 1*SD_BALANCE_NEWIDLE
 					| 0*SD_BALANCE_EXEC
 					| 0*SD_BALANCE_FORK
 					| 0*SD_BALANCE_WAKE
