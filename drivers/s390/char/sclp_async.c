@@ -64,7 +64,7 @@ static struct notifier_block call_home_panic_nb = {
 };
 
 static int proc_handler_callhome(struct ctl_table *ctl, int write,
-				 void __user *buffer, size_t *count,
+				 void *buffer, size_t *count,
 				 loff_t *ppos)
 {
 	unsigned long val;
@@ -77,12 +77,11 @@ static int proc_handler_callhome(struct ctl_table *ctl, int write,
 	}
 	if (!write) {
 		len = snprintf(buf, sizeof(buf), "%d\n", callhome_enabled);
-		rc = copy_to_user(buffer, buf, sizeof(buf));
-		if (rc != 0)
-			return -EFAULT;
+		len = min(len, (int)*count);
+		memcpy(buffer, buf, len);
 	} else {
 		len = *count;
-		rc = kstrtoul_from_user(buffer, len, 0, &val);
+		rc = kstrtoul(buffer, 0, &val);
 		if (rc)
 			return rc;
 		if (val != 0 && val != 1)

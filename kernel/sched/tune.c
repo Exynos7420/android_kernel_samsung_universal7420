@@ -583,7 +583,7 @@ schedtune_init_cgroups(void)
 
 int
 sysctl_sched_cfs_boost_handler(struct ctl_table *table, int write,
-			       void __user *buffer, size_t *lenp,
+			       void *buffer, size_t *lenp,
 			       loff_t *ppos)
 {
 	int ret = proc_dointvec_minmax(table, write, buffer, lenp, ppos);

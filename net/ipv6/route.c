@@ -2837,7 +2837,7 @@ static const struct file_operations rt6_stats_seq_fops = {
 
 static
 int ipv6_sysctl_rtcache_flush(ctl_table *ctl, int write,
-			      void __user *buffer, size_t *lenp, loff_t *ppos)
+			      void *buffer, size_t *lenp, loff_t *ppos)
 {
 	struct net *net;
 	int delay;

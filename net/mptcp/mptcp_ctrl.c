@@ -74,7 +74,7 @@ struct static_key mptcp_static_key = STATIC_KEY_INIT_FALSE;
 EXPORT_SYMBOL(mptcp_static_key);
 
 static int proc_mptcp_path_manager(ctl_table *ctl, int write,
-				   void __user *buffer, size_t *lenp,
+				   void *buffer, size_t *lenp,
 				   loff_t *ppos)
 {
 	char val[MPTCP_PM_NAME_MAX];
@@ -93,7 +93,7 @@ static int proc_mptcp_path_manager(ctl_table *ctl, int write,
 }
 
 static int proc_mptcp_scheduler(ctl_table *ctl, int write,
-				void __user *buffer, size_t *lenp,
+				void *buffer, size_t *lenp,
 				loff_t *ppos)
 {
 	char val[MPTCP_SCHED_NAME_MAX];

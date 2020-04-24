@@ -2713,7 +2713,7 @@ static void sched_rt_do_global(void)
 }
 
 int sched_rt_handler(struct ctl_table *table, int write,
-		void __user *buffer, size_t *lenp,
+		void *buffer, size_t *lenp,
 		loff_t *ppos)
 {
 	int old_period, old_runtime;
@@ -2753,7 +2753,7 @@ undo:
 }
 
 int sched_rr_handler(struct ctl_table *table, int write,
-		void __user *buffer, size_t *lenp,
+		void *buffer, size_t *lenp,
 		loff_t *ppos)
 {
 	int ret;

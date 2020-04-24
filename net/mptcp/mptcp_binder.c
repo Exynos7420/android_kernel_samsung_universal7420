@@ -394,7 +394,7 @@ static int binder_get_local_id(sa_family_t family, union inet_addr *addr,
  * Inspired from proc_tcp_congestion_control().
  */
 static int proc_mptcp_gateways(ctl_table *ctl, int write,
-				       void __user *buffer, size_t *lenp,
+				       void *buffer, size_t *lenp,
 				       loff_t *ppos)
 {
 	int ret;

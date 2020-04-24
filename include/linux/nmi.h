@@ -57,7 +57,7 @@ extern int watchdog_enabled;
 extern int watchdog_thresh;
 struct ctl_table;
 extern int proc_dowatchdog(struct ctl_table *, int ,
-			   void __user *, size_t *, loff_t *);
+			   void *, size_t *, loff_t *);
 #endif
 
 #endif

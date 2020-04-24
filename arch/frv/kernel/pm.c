@@ -129,7 +129,7 @@ unsigned long sleep_phys_sp(void *sp)
 #define CTL_PM_P0 4
 #define CTL_PM_CM 5
 
-static int user_atoi(char __user *ubuf, size_t len)
+static int user_atoi(char *ubuf, size_t len)
 {
 	char buf[16];
 	unsigned long ret;
@@ -137,8 +137,7 @@ static int user_atoi(char __user *ubuf, size_t len)
 	if (len > 15)
 		return -EINVAL;
 
-	if (copy_from_user(buf, ubuf, len))
-		return -EFAULT;
+	memcpy(buf, ubuf, len);
 
 	buf[len] = 0;
 	ret = simple_strtoul(buf, NULL, 0);
@@ -151,7 +150,7 @@ static int user_atoi(char __user *ubuf, size_t len)
  * Send us to sleep.
  */
 static int sysctl_pm_do_suspend(ctl_table *ctl, int write,
-				void __user *buffer, size_t *lenp, loff_t *fpos)
+				void *buffer, size_t *lenp, loff_t *fpos)
 {
 	int mode;
 
@@ -198,7 +197,7 @@ static int try_set_cmode(int new_cmode)
 
 
 static int cmode_procctl(ctl_table *ctl, int write,
-			 void __user *buffer, size_t *lenp, loff_t *fpos)
+			 void *buffer, size_t *lenp, loff_t *fpos)
 {
 	int new_cmode;
 
@@ -270,7 +269,7 @@ static int try_set_cm(int new_cm)
 }
 
 static int p0_procctl(ctl_table *ctl, int write,
-		      void __user *buffer, size_t *lenp, loff_t *fpos)
+		      void *buffer, size_t *lenp, loff_t *fpos)
 {
 	int new_p0;
 
@@ -283,7 +282,7 @@ static int p0_procctl(ctl_table *ctl, int write,
 }
 
 static int cm_procctl(ctl_table *ctl, int write,
-		      void __user *buffer, size_t *lenp, loff_t *fpos)
+		      void *buffer, size_t *lenp, loff_t *fpos)
 {
 	int new_cm;
 

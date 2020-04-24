@@ -62,7 +62,7 @@ void phonet_get_local_port_range(int *min, int *max)
 }
 
 static int proc_local_port_range(ctl_table *table, int write,
-				void __user *buffer,
+				void *buffer,
 				size_t *lenp, loff_t *ppos)
 {
 	int ret;

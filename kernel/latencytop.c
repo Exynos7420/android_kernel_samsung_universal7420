@@ -287,7 +287,7 @@ static int __init init_lstats_procfs(void)
 }
 
 int sysctl_latencytop(struct ctl_table *table, int write,
-			void __user *buffer, size_t *lenp, loff_t *ppos)
+			void *buffer, size_t *lenp, loff_t *ppos)
 {
 	int err;
 

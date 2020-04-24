@@ -2789,7 +2789,7 @@ EXPORT_SYMBOL(neigh_app_ns);
 static int zero;
 static int unres_qlen_max = INT_MAX / SKB_TRUESIZE(ETH_FRAME_LEN);
 
-static int proc_unres_qlen(ctl_table *ctl, int write, void __user *buffer,
+static int proc_unres_qlen(ctl_table *ctl, int write, void *buffer,
 			   size_t *lenp, loff_t *ppos)
 {
 	int size, ret;

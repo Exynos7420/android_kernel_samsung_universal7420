@@ -627,7 +627,7 @@ static void watchdog_disable_all_cpus(void)
  */
 
 int proc_dowatchdog(struct ctl_table *table, int write,
-		    void __user *buffer, size_t *lenp, loff_t *ppos)
+		    void *buffer, size_t *lenp, loff_t *ppos)
 {
 	int ret;
 
