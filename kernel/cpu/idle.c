@@ -164,7 +164,6 @@ static void cpu_idle_loop(void)
 		 * critical section.
 		 */
 		flush_smp_call_function_from_idle();
-		sched_ttwu_pending();
 		schedule_idle();
 	}
 }

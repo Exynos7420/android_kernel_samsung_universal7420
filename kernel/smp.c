@@ -13,6 +13,7 @@
 #include <linux/gfp.h>
 #include <linux/smp.h>
 #include <linux/cpu.h>
+#include <linux/sched.h>
 #define CREATE_TRACE_POINTS
 #include <trace/events/smp.h>
 
@@ -89,6 +90,13 @@ hotplug_cfd(struct notifier_block *nfb, unsigned long action, void *hcpu)
 
 static struct notifier_block hotplug_cfd_notifier = {
 	.notifier_call		= hotplug_cfd,
+	/*
+	 * CPU_DYING: flush the call_single_queue, including the queued
+	 * CSD_TYPE_TTWU wakeups, before migration_call() migrates the tasks
+	 * off the dying runqueue (mainline: CPUHP_AP_SMPCFD_DYING is torn
+	 * down before sched_cpu_dying()).
+	 */
+	.priority		= CPU_PRI_SMPCFD,
 };
 
 void __init call_function_init(void)
@@ -214,6 +222,8 @@ void generic_smp_call_function_single_interrupt(void)
 	irq_work_run();
 }
 
+extern void sched_ttwu_pending(void *);
+
 /**
  * flush_smp_call_function_queue - Flush pending smp-call-function callbacks
  *
@@ -259,6 +269,10 @@ static void flush_smp_call_function_queue(bool warn_cpu_offline)
 					csd->func);
 				break;
 
+			case CSD_TYPE_TTWU:
+				pr_warn("IPI task-wakeup sent to offline CPU\n");
+				break;
+
 			default:
 				pr_warn("IPI callback, unknown type %d, sent to offline CPU\n",
 					CSD_TYPE(csd));
@@ -292,22 +306,43 @@ static void flush_smp_call_function_queue(bool warn_cpu_offline)
 		}
 	}
 
+	if (!entry)
+		return;
+
 	/*
 	 * Second; run all !SYNC callbacks.
 	 */
+	prev = NULL;
 	llist_for_each_entry_safe(csd, csd_next, entry, llist) {
 		int type = CSD_TYPE(csd);
 
-		if (type == CSD_TYPE_ASYNC) {
-			smp_call_func_t func = csd->func;
-			void *info = csd->info;
+		if (type != CSD_TYPE_TTWU) {
+			if (prev) {
+				prev->next = &csd_next->llist;
+			} else {
+				entry = &csd_next->llist;
+			}
 
-			csd_unlock(csd);
-			trace_smp_call_func_entry(func);
-			func(info);
-			trace_smp_call_func_exit(func);
+			if (type == CSD_TYPE_ASYNC) {
+				smp_call_func_t func = csd->func;
+				void *info = csd->info;
+
+				csd_unlock(csd);
+				trace_smp_call_func_entry(func);
+				func(info);
+				trace_smp_call_func_exit(func);
+			}
+
+		} else {
+			prev = &csd->llist;
 		}
 	}
+
+	/*
+	 * Third; only CSD_TYPE_TTWU is left, issue those.
+	 */
+	if (entry)
+		sched_ttwu_pending(entry);
 }
 
 void flush_smp_call_function_from_idle(void)
@@ -646,6 +681,13 @@ void __init setup_nr_cpu_ids(void)
 void __init smp_init(void)
 {
 	unsigned int cpu;
+
+	/*
+	 * Assert the CSD_TYPE_TTWU layout is similar enough
+	 * for task_struct to be on the @call_single_queue.
+	 */
+	BUILD_BUG_ON(offsetof(struct task_struct, wake_entry_type) - offsetof(struct task_struct, wake_entry) !=
+		     offsetof(struct __call_single_data, flags) - offsetof(struct __call_single_data, llist));
 
 	idle_threads_init();
 
