@@ -18,11 +18,20 @@
 extern void cpu_idle(void);
 
 typedef void (*smp_call_func_t)(void *info);
+
+enum {
+	CSD_FLAG_LOCK		= 0x01,
+
+	CSD_TYPE_ASYNC		= 0x00,
+	CSD_TYPE_SYNC		= 0x10,
+	CSD_FLAG_TYPE_MASK	= 0xF0,
+};
+
 struct __call_single_data {
 	struct llist_node llist;
+	unsigned int flags;
 	smp_call_func_t func;
 	void *info;
-	unsigned int flags;
 	/* 3.10 block layer only: blk-softirq completion lists, elevator fifo time */
 	struct list_head list;
 };
@@ -34,6 +43,12 @@ struct __call_single_data {
  */
 typedef struct __call_single_data call_single_data_t
 	__aligned(sizeof(struct __call_single_data) > 32 ? 64 : 32);
+
+/*
+ * Enqueue a llist_node on the call_single_queue; be very careful, read
+ * flush_smp_call_function_queue() in detail.
+ */
+extern void __smp_call_single_queue(int cpu, struct llist_node *node);
 
 /* total number of cpus in this system (may exceed NR_CPUS) */
 extern unsigned int total_cpus;
