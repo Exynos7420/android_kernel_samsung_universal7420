@@ -1195,8 +1195,10 @@ static cluster_type exynos_em_cluster(int cpu)
 }
 
 /* EM callback: the lowest valid cpufreq frequency >= *freq and its power */
-static int exynos_em_active_power(unsigned long *power, unsigned long *freq, int cpu)
+static int exynos_em_active_power(unsigned long *power, unsigned long *freq,
+				  struct device *cpu_dev)
 {
+	int cpu = cpu_dev->id;
 	cluster_type cl = exynos_em_cluster(cpu);
 	struct cpufreq_frequency_table *table = exynos_info[cl]->freq_table;
 	const struct exynos_em_opp *opp;
