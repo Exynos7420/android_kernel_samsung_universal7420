@@ -1244,14 +1244,20 @@ static void exynos_cpufreq_em_register(struct cpufreq_policy *policy, cluster_ty
 {
 	struct em_data_callback em_cb = EM_DATA_CB(exynos_em_active_power);
 	struct cpufreq_frequency_table *table = exynos_info[cl]->freq_table;
+	struct device *cpu_dev;
 	unsigned int nr = 0;
 	int i, ret;
+
+	cpu_dev = get_cpu_device(cpumask_first(policy->related_cpus));
+	if (!cpu_dev)
+		return;
 
 	for (i = 0; table[i].frequency != CPUFREQ_TABLE_END; i++)
 		if (table[i].frequency != CPUFREQ_ENTRY_INVALID)
 			nr++;
 
-	ret = em_register_perf_domain(policy->related_cpus, nr, &em_cb);
+	ret = em_dev_register_perf_domain(cpu_dev, nr, &em_cb,
+					  policy->related_cpus);
 	if (!ret)
 		pr_info("%s: energy model of cluster %d registered (%u states)\n",
 			__func__, cl, nr);
