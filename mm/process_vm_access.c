@@ -65,11 +65,11 @@ static int process_vm_rw_pages(struct task_struct *task,
 	*bytes_copied = 0;
 
 	/* Get the pages we're interested in */
-	down_read(&mm->mmap_sem);
+	mmap_read_lock(mm);
 	pages_pinned = get_user_pages(task, mm, pa,
 				      nr_pages_to_copy,
 				      vm_write, 0, process_pages, NULL);
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 
 	if (pages_pinned != nr_pages_to_copy) {
 		rc = -EFAULT;

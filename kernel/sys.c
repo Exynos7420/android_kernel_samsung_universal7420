@@ -2053,7 +2053,7 @@ static int prctl_set_mm_exe_file(struct mm_struct *mm, unsigned int fd)
 	if (err)
 		goto exit;
 
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 
 	/*
 	 * Forbid mm->exe_file change if old file still mapped.
@@ -2082,7 +2082,7 @@ static int prctl_set_mm_exe_file(struct mm_struct *mm, unsigned int fd)
 	err = 0;
 	set_mm_exe_file(mm, exe.file);	/* this grabs a reference to exe.file */
 exit_unlock:
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 
 exit:
 	fdput(exe);
@@ -2111,7 +2111,7 @@ static int prctl_set_mm(int opt, unsigned long addr,
 
 	error = -EINVAL;
 
-	down_read(&mm->mmap_sem);
+	mmap_read_lock(mm);
 	vma = find_vma(mm, addr);
 
 	switch (opt) {
@@ -2193,7 +2193,7 @@ static int prctl_set_mm(int opt, unsigned long addr,
 
 		if (arg4 > sizeof(user_auxv))
 			goto out;
-		up_read(&mm->mmap_sem);
+		mmap_read_unlock(mm);
 
 		if (copy_from_user(user_auxv, (const void __user *)addr, arg4))
 			return -EFAULT;
@@ -2216,7 +2216,7 @@ static int prctl_set_mm(int opt, unsigned long addr,
 
 	error = 0;
 out:
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 	return error;
 }
 
@@ -2357,7 +2357,7 @@ static int prctl_set_vma(unsigned long opt, unsigned long start,
 	if (end == start)
 		return 0;
 
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 
 	switch (opt) {
 	case PR_SET_VMA_ANON_NAME:
@@ -2367,7 +2367,7 @@ static int prctl_set_vma(unsigned long opt, unsigned long start,
 		error = -EINVAL;
 	}
 
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 
 	return error;
 }

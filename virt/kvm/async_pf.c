@@ -68,9 +68,9 @@ static void async_pf_execute(struct work_struct *work)
 	might_sleep();
 
 	use_mm(mm);
-	down_read(&mm->mmap_sem);
+	mmap_read_lock(mm);
 	get_user_pages(current, mm, addr, 1, 1, 0, &page, NULL);
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 	unuse_mm(mm);
 
 	spin_lock(&vcpu->async_pf.lock);

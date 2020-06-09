@@ -529,7 +529,7 @@ static int handle_tprot(struct kvm_vcpu *vcpu)
 	if (vcpu->arch.sie_block->gpsw.mask & PSW_MASK_DAT)
 		return -EOPNOTSUPP;
 
-	down_read(&current->mm->mmap_sem);
+	mmap_read_lock(current->mm);
 	user_address = __gmap_translate(address1, vcpu->arch.gmap);
 	if (IS_ERR_VALUE(user_address))
 		goto out_inject;
@@ -542,11 +542,11 @@ static int handle_tprot(struct kvm_vcpu *vcpu)
 	if (!(vma->vm_flags & VM_WRITE) && !(vma->vm_flags & VM_READ))
 		vcpu->arch.sie_block->gpsw.mask |= (2ul << 44);
 
-	up_read(&current->mm->mmap_sem);
+	mmap_read_unlock(current->mm);
 	return 0;
 
 out_inject:
-	up_read(&current->mm->mmap_sem);
+	mmap_read_unlock(current->mm);
 	return kvm_s390_inject_program_int(vcpu, PGM_ADDRESSING);
 }
 
