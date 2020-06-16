@@ -4138,6 +4138,14 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 
 	}
 
+	/* At this point se is NULL and we are at root level*/
+	sub_nr_running(rq, 1);
+	rq_runnable_trace(rq);
+
+	/* balance early to pull high priority tasks */
+	if (unlikely(!was_sched_idle && sched_idle_rq(rq)))
+		rq->next_balance = jiffies;
+
 dequeue_throttle:
 	/*
 	 * Update SchedTune accounting
@@ -4148,30 +4156,20 @@ dequeue_throttle:
 	 */
 	schedtune_dequeue_task(p, cpu_of(rq));
 
-	if (!se) {
-		sub_nr_running(rq, 1);
-		rq_runnable_trace(rq);
-
-		/*
-		 * We want to potentially trigger a freq switch
-		 * request only for tasks that are going to sleep;
-		 * this is because we get here also during load
-		 * balancing, but in these cases it seems wise to
-		 * trigger as single request after load balancing is
-		 * done.
-		 */
-		if (task_sleep) {
-			if (rq->cfs.nr_running)
-				update_capacity_of(cpu_of(rq));
-			else if (sched_freq())
-				set_cfs_cpu_capacity(cpu_of(rq), false, 0);
-		}
+	/*
+	 * We want to potentially trigger a freq switch
+	 * request only for tasks that are going to sleep;
+	 * this is because we get here also during load
+	 * balancing, but in these cases it seems wise to
+	 * trigger as single request after load balancing is
+	 * done.
+	 */
+	if (!se && task_sleep) {
+		if (rq->cfs.nr_running)
+			update_capacity_of(cpu_of(rq));
+		else if (sched_freq())
+			set_cfs_cpu_capacity(cpu_of(rq), false, 0);
 	}
-
-
-	/* balance early to pull high priority tasks */
-	if (unlikely(!was_sched_idle && sched_idle_rq(rq)))
-		rq->next_balance = jiffies;
 
 	util_est_dequeue(&rq->cfs, p, task_sleep);
 	hrtick_update(rq);
