@@ -1693,7 +1693,7 @@ static inline int task_on_rq_migrating(struct task_struct *p)
 #define WF_FORK			0x02		/* Child wakeup after fork */
 #define WF_MIGRATED		0x04		/* Internal use, task got migrated */
 #define WF_NO_NOTIFIER		0x08		/* Do not notify governor */
-#define WF_ON_RQ		0x10		/* Wakee is on_rq */
+#define WF_ON_CPU		0x10		/* Wakee is on_cpu */
 
 /*
  * To aid in avoiding the subversion of "niceness" due to uneven distribution
