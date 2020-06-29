@@ -17,6 +17,7 @@
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/cpufreq_sched.h>
+#undef CREATE_TRACE_POINTS
 
 #include "sched.h"
 
