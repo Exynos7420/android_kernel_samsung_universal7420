@@ -1026,11 +1026,7 @@ struct cpufreq_governor cpufreq_gov_schedutil = {
 	.limits			= sugov_limits,
 };
 
-static int __init sugov_register(void)
-{
-	return cpufreq_register_governor(&cpufreq_gov_schedutil);
-}
-core_initcall(sugov_register);
+cpufreq_governor_init(cpufreq_gov_schedutil);
 
 #ifdef CONFIG_ENERGY_MODEL
 extern bool sched_energy_update;
