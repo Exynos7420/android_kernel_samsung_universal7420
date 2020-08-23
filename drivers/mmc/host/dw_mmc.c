@@ -2566,7 +2566,7 @@ static int dw_mci_tasklet_dat(struct dw_mci *host)
 			prev_state = state = STATE_DATA_BUSY;
 			dw_mci_debug_req_log(host, host->mrq_dat,
 					STATE_REQ_DATA_PROCESS, state);
-			/* fall through */
+			fallthrough;
 
 		case STATE_DATA_BUSY:
 			if (test_and_clear_bit(EVENT_DATA_ERROR,
@@ -2710,7 +2710,7 @@ static int dw_mci_tasklet_dat(struct dw_mci *host)
 					}
 				}
 			}
-			/* fall through */
+			fallthrough;
 
 		case STATE_SENDING_STOP:
 			if (!test_and_clear_bit(EVENT_CMD_COMPLETE,
@@ -3503,7 +3503,7 @@ static void dw_mci_timeout_timer(unsigned long data)
 			mrq->cmd->error = -ENOMEDIUM;
 			if (!mrq->data)
 				break;
-			/* fall through */
+			fallthrough;
 		case STATE_SENDING_DATA:
 			mrq->data->error = -ENOMEDIUM;
 			dw_mci_stop_dma(host);

@@ -339,7 +339,7 @@ int phy_mii_ioctl(struct phy_device *phydev,
 	switch (cmd) {
 	case SIOCGMIIPHY:
 		mii_data->phy_id = phydev->addr;
-		/* fall through */
+		fallthrough;
 
 	case SIOCGMIIREG:
 		mii_data->val_out = mdiobus_read(phydev->bus, mii_data->phy_id,
@@ -388,7 +388,7 @@ int phy_mii_ioctl(struct phy_device *phydev,
 	case SIOCSHWTSTAMP:
 		if (phydev->drv->hwtstamp)
 			return phydev->drv->hwtstamp(phydev, ifr);
-		/* fall through */
+		fallthrough;
 
 	default:
 		return -EOPNOTSUPP;

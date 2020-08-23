@@ -211,7 +211,7 @@ static int asids_init(void)
 	switch (fld) {
 	default:
 		pr_warn("Unknown ASID size (%d); assuming 8-bit\n", fld);
-		/* Fallthrough */
+		fallthrough;
 	case 0:
 		asid_bits = 8;
 		break;

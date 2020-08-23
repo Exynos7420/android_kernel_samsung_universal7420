@@ -812,7 +812,7 @@ static int _kvm_get_dr(struct kvm_vcpu *vcpu, int dr, unsigned long *val)
 	case 5:
 		if (kvm_read_cr4_bits(vcpu, X86_CR4_DE))
 			return 1;
-		/* fall through */
+		fallthrough;
 	default: /* 7 */
 		*val = vcpu->arch.dr7;
 		break;

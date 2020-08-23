@@ -1012,7 +1012,7 @@ static irqreturn_t blkif_interrupt(int irq, void *dev_id)
 				info->flush_op = 0;
 				xlvbd_flush(info);
 			}
-			/* fall through */
+			fallthrough;
 		case BLKIF_OP_READ:
 		case BLKIF_OP_WRITE:
 			if (unlikely(bret->status != BLKIF_RSP_OKAY))

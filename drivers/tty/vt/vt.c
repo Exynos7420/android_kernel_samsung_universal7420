@@ -1173,7 +1173,7 @@ static void csi_J(struct vc_data *vc, int vpar)
 			set_origin(vc);
 			if (CON_IS_VISIBLE(vc))
 				update_screen(vc);
-			/* fall through */
+			fallthrough;
 		case 2: /* erase whole display */
 			count = vc->vc_cols * vc->vc_rows;
 			start = (unsigned short *)vc->vc_origin;

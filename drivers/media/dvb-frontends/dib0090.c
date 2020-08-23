@@ -1698,7 +1698,7 @@ static int dib0090_dc_offset_calibration(struct dib0090_state *state, enum front
 			state->dc = dc_p1g_table;
 		*tune_state = CT_TUNER_STEP_0;
 
-		/* fall through */
+		fallthrough;
 
 	case CT_TUNER_STEP_0:
 		dprintk("Sart/continue DC calibration for %s path", (state->dc->i == 1) ? "I" : "Q");

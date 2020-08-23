@@ -1842,7 +1842,7 @@ static int SetOperationMode(struct drxk_state *state,
 			goto error;
 		state->m_OperationMode = OM_NONE;
 		break;
-	case OM_QAM_ITU_A:	/* fallthrough */
+	case OM_QAM_ITU_A:
 	case OM_QAM_ITU_C:
 		status = MPEGTSStop(state);
 		if (status < 0)
@@ -1869,7 +1869,7 @@ static int SetOperationMode(struct drxk_state *state,
 		if (status < 0)
 			goto error;
 		break;
-	case OM_QAM_ITU_A:	/* fallthrough */
+	case OM_QAM_ITU_A:
 	case OM_QAM_ITU_C:
 		dprintk(1, ": DVB-C Annex %c\n",
 			(state->m_OperationMode == OM_QAM_ITU_A) ? 'A' : 'C');
@@ -2096,7 +2096,7 @@ static int MPEGTSDtoSetup(struct drxk_state *state,
 		fecOcRcnCtlRate = 0xC00000;
 		staticCLK = state->m_DVBTStaticCLK;
 		break;
-	case OM_QAM_ITU_A:	/* fallthrough */
+	case OM_QAM_ITU_A:
 	case OM_QAM_ITU_C:
 		fecOcTmdMode = 0x0004;
 		fecOcRcnCtlRate = 0xD2B4EE;	/* good for >63 Mb/s */
@@ -3885,7 +3885,7 @@ static int SetDVBT(struct drxk_state *state, u16 IntermediateFreqkHz,
 		WR16(devAddr, OFDM_EC_SB_PRIOR__A,
 			OFDM_EC_SB_PRIOR_HI));
 		break;
-	case DRX_PRIORITY_UNKNOWN:	/* fall through */
+	case DRX_PRIORITY_UNKNOWN:
 	default:
 		status = -EINVAL;
 		goto error;

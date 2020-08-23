@@ -1280,7 +1280,7 @@ static void dp83640_txtstamp(struct phy_device *phydev,
 			skb_complete_tx_timestamp(skb, NULL);
 			return;
 		}
-		/* fall through */
+		fallthrough;
 	case HWTSTAMP_TX_ON:
 		skb_queue_tail(&dp83640->tx_queue, skb);
 		schedule_work(&dp83640->ts_work);

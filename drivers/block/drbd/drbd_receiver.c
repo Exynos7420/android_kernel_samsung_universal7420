@@ -1445,7 +1445,7 @@ static int receive_Barrier(struct drbd_tconn *tconn, struct packet_info *pi)
 			break;
 		else
 			conn_warn(tconn, "Allocation of an epoch failed, slowing down\n");
-			/* Fall through */
+		fallthrough;
 
 	case WO_bdev_flush:
 	case WO_drain_io:
@@ -3053,7 +3053,7 @@ static enum drbd_conns drbd_sync_handshake(struct drbd_conf *mdev, enum drbd_rol
 		switch (rr_conflict) {
 		case ASB_CALL_HELPER:
 			drbd_khelper(mdev, "pri-lost");
-			/* fall through */
+			fallthrough;
 		case ASB_DISCONNECT:
 			dev_err(DEV, "I shall become SyncTarget, but I am primary!\n");
 			return C_MASK;

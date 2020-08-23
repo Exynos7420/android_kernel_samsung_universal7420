@@ -369,7 +369,7 @@ handle_signal(unsigned long sig, siginfo_t *info, struct k_sigaction *ka,
 					regs->er0 = -EINTR;
 					break;
 				}
-			/* fallthrough */
+			fallthrough;
 			case -ERESTARTNOINTR:
 				regs->er0 = regs->orig_er0;
 				regs->pc -= 2;

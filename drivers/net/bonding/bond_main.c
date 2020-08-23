@@ -2345,7 +2345,7 @@ static int bond_miimon_inspect(struct bonding *bond)
 					slave->dev->name,
 					bond->params.downdelay * bond->params.miimon);
 			}
-			/*FALLTHRU*/
+			fallthrough;
 		case BOND_LINK_FAIL:
 			if (link_state) {
 				/*
@@ -2384,7 +2384,7 @@ static int bond_miimon_inspect(struct bonding *bond)
 					bond->params.updelay *
 					bond->params.miimon);
 			}
-			/*FALLTHRU*/
+			fallthrough;
 		case BOND_LINK_BACK:
 			if (!link_state) {
 				slave->link = BOND_LINK_DOWN;
@@ -3605,7 +3605,7 @@ static int bond_do_ioctl(struct net_device *bond_dev, struct ifreq *ifr, int cmd
 			return -EINVAL;
 
 		mii->phy_id = 0;
-		/* Fall Through */
+		fallthrough;
 	case SIOCGMIIREG:
 		/*
 		 * We do this again just in case we were called by SIOCGMIIREG

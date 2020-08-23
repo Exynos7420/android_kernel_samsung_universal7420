@@ -942,7 +942,7 @@ void scsi_io_completion(struct scsi_cmnd *cmd, unsigned int good_bytes)
 		}
 		if (!blk_end_request_err(req, error))
 			goto next_command;
-		/*FALLTHRU*/
+		fallthrough;
 	case ACTION_REPREP:
 	requeue:
 		/* Unprep the request and put it back at the head of the queue.

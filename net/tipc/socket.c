@@ -1619,7 +1619,7 @@ restart:
 
 		sock->state = SS_DISCONNECTING;
 
-		/* fall through */
+		fallthrough;
 
 	case SS_DISCONNECTING:
 
