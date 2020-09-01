@@ -47,6 +47,20 @@ static DEFINE_PER_CPU(struct cpufreq_policy *, cpufreq_cpu_data);
 static DEFINE_RWLOCK(cpufreq_driver_lock);
 static DEFINE_MUTEX(cpufreq_governor_lock);
 
+/*
+ * Set when the scheduler's frequency invariance engine is fed by the cpufreq
+ * core. Mainline enables it in cpufreq_register_driver() for every
+ * target()/target_index()/fast_switch() driver, because its core calls
+ * arch_set_freq_scale() on every transition (1a0419b0db46). That call is not
+ * ported here (no driver feeds arch_set_freq_scale() yet), so the key stays
+ * off and the scheduler treats the system as not frequency invariant.
+ */
+static DEFINE_STATIC_KEY_FALSE(cpufreq_freq_invariance);
+bool cpufreq_supports_freq_invariance(void)
+{
+	return static_branch_likely(&cpufreq_freq_invariance);
+}
+
 #ifdef CONFIG_HOTPLUG_CPU
 /* This one keeps track of the previously set governor of a removed CPU */
 static DEFINE_PER_CPU(char[CPUFREQ_NAME_LEN], cpufreq_cpu_governor);
