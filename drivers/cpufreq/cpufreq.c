@@ -403,6 +403,10 @@ void cpufreq_notify_transition(struct cpufreq_policy *policy,
 
 	for_each_cpu(freqs->cpu, policy->cpus)
 		__cpufreq_notify_transition(policy, freqs, state);
+
+	if (state == CPUFREQ_POSTCHANGE)
+		arch_set_freq_scale(policy->related_cpus, freqs->new,
+				    policy->cpuinfo.max_freq);
 }
 EXPORT_SYMBOL_GPL(cpufreq_notify_transition);
 
