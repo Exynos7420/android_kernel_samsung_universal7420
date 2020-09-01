@@ -53,6 +53,7 @@ const struct cpumask *arch_slow_cpu_mask(void);
 
 /* Replace task scheduler's default frequency-invariant accounting */
 #define arch_scale_freq_capacity topology_get_freq_scale
+#define arch_scale_freq_invariant topology_scale_freq_invariant
 
 /* Enable topology flag updates */
 #define arch_update_cpu_topology topology_update_cpu_topology
