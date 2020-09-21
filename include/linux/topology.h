@@ -163,7 +163,7 @@ extern int __read_mostly node_reclaim_distance;
 	.min_interval		= 1,					\
 	.max_interval		= 4,					\
 	.busy_factor		= 64,					\
-	.imbalance_pct		= 125,					\
+	.imbalance_pct		= 117,					\
 	.cache_nice_tries	= 1,					\
 									\
 	.flags			= 1*SD_BALANCE_NEWIDLE			\
