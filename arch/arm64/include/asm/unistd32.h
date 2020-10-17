@@ -891,6 +891,18 @@ __SYSCALL(432, sys_ni_syscall)
 __SYSCALL(433, sys_ni_syscall)
 #define __NR_pidfd_open 434
 __SYSCALL(__NR_pidfd_open, sys_pidfd_open)
+//#define __NR_clone3 435
+__SYSCALL(435, sys_ni_syscall)
+//#define __NR_close_range 436
+__SYSCALL(436, sys_ni_syscall)
+//#define __NR_openat2 437
+__SYSCALL(437, sys_ni_syscall)
+//#define __NR_pidfd_getfd 438
+__SYSCALL(438, sys_ni_syscall)
+//#define __NR_faccessat2 439
+__SYSCALL(439, sys_ni_syscall)
+#define __NR_process_madvise 440
+__SYSCALL(__NR_process_madvise, sys_process_madvise)
 
 /*
  * Please add new compat syscalls above this comment and update
