@@ -28,7 +28,7 @@ static const char machine_name_##_type[] __initconst		\
 static const char machine_id_##_type[] __initconst		\
 			__aligned(1) = _id;			\
 static struct mips_machine machine_##_type			\
-		__used __section(.mips.machines.init) =		\
+		__used __section(".mips.machines.init") =		\
 {								\
 	.mach_type	= _type,				\
 	.mach_id	= machine_id_##_type,			\

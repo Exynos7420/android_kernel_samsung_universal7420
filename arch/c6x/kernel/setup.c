@@ -71,7 +71,7 @@ static unsigned long dma_size __initdata;
 char c6x_command_line[COMMAND_LINE_SIZE];
 
 #if defined(CONFIG_CMDLINE_BOOL)
-static const char default_command_line[COMMAND_LINE_SIZE] __section(.cmdline) =
+static const char default_command_line[COMMAND_LINE_SIZE] __section(".cmdline") =
 	CONFIG_CMDLINE;
 #endif
 

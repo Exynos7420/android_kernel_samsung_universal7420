@@ -7,7 +7,7 @@
 #include <sysdep/faultinfo.h>
 #include <sysdep/mcontext.h>
 
-void __attribute__ ((__section__ (".__syscall_stub")))
+void __section(".__syscall_stub")
 stub_segv_handler(int sig, siginfo_t *info, void *p)
 {
 	struct ucontext *uc = p;

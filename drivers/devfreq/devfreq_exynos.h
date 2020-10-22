@@ -382,20 +382,20 @@ int exynos7420_devfreq_isp_deinit(struct devfreq_data_isp *data);
 
 #elif defined(CONFIG_ARM_EXYNOS7580_BUS_DEVFREQ)
 static const struct of_device_id __devfreq_init_of_table_sentinel
-	__used __section(__devfreq_init_of_table_end);
+	__used __section("__devfreq_init_of_table_end");
 
 static const struct of_device_id __devfreq_deinit_of_table_sentinel
-	__used __section(__devfreq_deinit_of_table_end);
+	__used __section("__devfreq_deinit_of_table_end");
 
 #define DEVFREQ_INIT_OF_DECLARE(name, compat, fn)			   \
 	static const struct of_device_id __devfreq_init_of_table_##name     \
-		__used __section(__devfreq_init_of_table)		   \
+		__used __section("__devfreq_init_of_table")		   \
 		 = { .compatible = compat,				  \
 		     .data = (fn == (devfreq_init_of_fn)NULL) ? fn : fn }
 
 #define DEVFREQ_DEINIT_OF_DECLARE(name, compat, fn)			 \
 	static const struct of_device_id __devfreq_deinit_of_table_##name   \
-		__used __section(__devfreq_deinit_of_table)		 \
+		__used __section("__devfreq_deinit_of_table")		 \
 		 = { .compatible = compat,				  \
 		     .data = (fn == (devfreq_deinit_of_fn)NULL) ? fn : fn }
 

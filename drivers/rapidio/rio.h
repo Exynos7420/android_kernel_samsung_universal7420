@@ -57,7 +57,7 @@ extern struct rio_switch_ops __end_rio_switch_ops[];
 /* Helpers internal to the RIO core code */
 #define DECLARE_RIO_SWITCH_SECTION(section, name, vid, did, init_hook) \
 	static const struct rio_switch_ops __rio_switch_##name __used \
-	__section(section) = { vid, did, init_hook };
+	__section(#section) = { vid, did, init_hook };
 
 /**
  * DECLARE_RIO_SWITCH_INIT - Registers switch initialization routine
