@@ -305,7 +305,7 @@ struct freq_attr;
 struct cpufreq_driver {
 	struct module		*owner;
 	char			name[CPUFREQ_NAME_LEN];
-	u8			flags;
+	u16		flags;
 	/*
 	 * This should be set by platforms having multiple clock-domains, i.e.
 	 * supporting multiple policies. With this sysfs directories of governor
@@ -355,6 +355,14 @@ struct cpufreq_driver {
  * or be too slow for hot path use.
  */
 #define CPUFREQ_DRIVER_FAST		(1 << 6)
+
+/*
+ * Set by drivers that need to update internale upper and lower boundaries along
+ * with the target frequency and so the core and governors should also invoke
+ * the diver if the target frequency does not change, but the policy min or max
+ * may have changed.
+ */
+#define CPUFREQ_NEED_UPDATE_LIMITS		BIT(8)
 
 int cpufreq_register_driver(struct cpufreq_driver *driver_data);
 int cpufreq_unregister_driver(struct cpufreq_driver *driver_data);
