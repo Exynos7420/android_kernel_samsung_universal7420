@@ -1696,7 +1696,7 @@ static int __cpufreq_governor(struct cpufreq_policy *policy,
 #endif
 
 	/* Platform doesn't want dynamic frequency switching ? */
-	if (policy->governor->dynamic_switching &&
+	if (policy->governor->flags & CPUFREQ_GOV_DYNAMIC_SWITCHING &&
 	    policy->cpuinfo.transition_latency == CPUFREQ_ETERNAL) {
 		if (!gov)
 			return -EINVAL;
