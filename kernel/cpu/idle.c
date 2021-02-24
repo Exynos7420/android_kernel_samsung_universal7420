@@ -88,6 +88,11 @@ static void cpu_idle_loop(void)
 #endif
 	while (1) {
 		/*
+		 * Check if we need to update blocked load
+		 */
+		nohz_run_idle_balance(cpu);
+
+		/*
 		 * If the arch has a polling bit, we maintain an invariant:
 		 *
 		 * Our polling bit is clear if we're not scheduled (i.e. if
