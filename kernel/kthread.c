@@ -73,6 +73,20 @@ static struct kthread *to_live_kthread(struct task_struct *k)
 	return NULL;
 }
 
+/*
+ * Variant of to_kthread() that doesn't assume @p is a kthread.
+ *
+ * PF_KTHREAD on its own is not enough: kernel_thread() children (umh)
+ * keep it until they exec(). 3.10: struct kthread is on the kthread's
+ * stack and reached through ->vfork_done, so also require a live one.
+ */
+static inline struct kthread *to_kthread_checked(struct task_struct *p)
+{
+	if (!(p->flags & PF_KTHREAD))
+		return NULL;
+	return to_live_kthread(p);
+}
+
 /**
  * kthread_should_stop - should this kthread return now?
  *
@@ -151,10 +165,11 @@ void *kthread_data(struct task_struct *task)
  */
 void *probe_kthread_data(struct task_struct *task)
 {
-	struct kthread *kthread = to_kthread(task);
+	struct kthread *kthread = to_kthread_checked(task);
 	void *data = NULL;
 
-	probe_kernel_read(&data, &kthread->data, sizeof(data));
+	if (kthread)
+		probe_kernel_read(&data, &kthread->data, sizeof(data));
 	return data;
 }
 
@@ -394,9 +409,9 @@ void kthread_set_per_cpu(struct task_struct *k, int cpu)
  * ->vfork_done, which is NULL before kthread() runs and after the thread
  * exited (mm_release()); to_live_kthread() handles both.
  */
-bool kthread_is_per_cpu(struct task_struct *k)
+bool kthread_is_per_cpu(struct task_struct *p)
 {
-	struct kthread *kthread = to_live_kthread(k);
+	struct kthread *kthread = to_kthread_checked(p);
 	if (!kthread)
 		return false;
 
