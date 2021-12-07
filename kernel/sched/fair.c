@@ -2524,7 +2524,8 @@ static inline unsigned long boosted_task_util(struct task_struct *task);
  * boosted_task_util()): the task needs max(uclamp-clamped util_est, schedtune
  * boosted util).
  */
-static inline int task_fits_capacity(struct task_struct *p, long capacity)
+static inline int task_fits_capacity(struct task_struct *p,
+				     unsigned long capacity)
 {
 	return fits_capacity(max(uclamp_task_util(p), boosted_task_util(p)),
 			     capacity);
@@ -4899,7 +4900,7 @@ select_idle_capacity(struct task_struct *p, struct sched_domain *sd, int target)
 	return best_cpu;
 }
 
-static inline bool asym_fits_capacity(int task_util, int cpu)
+static inline bool asym_fits_capacity(unsigned long task_util, int cpu)
 {
 	if (static_branch_unlikely(&sched_asym_cpucapacity))
 		return fits_capacity(task_util, capacity_of(cpu));
