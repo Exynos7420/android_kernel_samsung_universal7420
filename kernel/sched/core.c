@@ -6269,8 +6269,11 @@ int task_can_attach(struct task_struct *p,
 
 #ifdef CONFIG_SMP
 	if (dl_task(p) && !cpumask_intersects(task_rq(p)->rd->span,
-					      cs_cpus_allowed))
-		ret = dl_task_can_attach(p, cs_cpus_allowed);
+					      cs_cpus_allowed)) {
+		int cpu = cpumask_any_and(cpu_active_mask, cs_cpus_allowed);
+
+		ret = dl_cpu_busy(cpu, p);
+	}
 #endif
 out:
 	return ret;
@@ -6718,7 +6721,7 @@ static int sched_cpu_inactive(struct notifier_block *nfb,
 
 		/* explicitly allow suspend */
 		if (!(action & CPU_TASKS_FROZEN)) {
-			if (dl_cpu_busy(cpu))
+			if (dl_cpu_busy(cpu, NULL))
 				return notifier_from_errno(-EBUSY);
 		}
 		return NOTIFY_OK;
