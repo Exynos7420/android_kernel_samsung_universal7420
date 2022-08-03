@@ -2277,7 +2277,7 @@ static inline void tsk_restore_flags(struct task_struct *task,
 extern int cpuset_cpumask_can_shrink(const struct cpumask *cur,
 				     const struct cpumask *trial);
 extern int task_can_attach(struct task_struct *p,
-			   const struct cpumask *cs_cpus_allowed);
+			   const struct cpumask *cs_effective_cpus);
 #ifdef CONFIG_SMP
 extern void do_set_cpus_allowed(struct task_struct *p,
 			       const struct cpumask *new_mask);
