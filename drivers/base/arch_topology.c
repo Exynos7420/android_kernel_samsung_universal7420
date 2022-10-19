@@ -607,4 +607,30 @@ void __init init_cpu_topology(void)
 	else if (of_have_populated_dt() && parse_dt_topology())
 		reset_cpu_topology();
 }
+
+/*
+ * Backport: __weak. arm64 keeps its own MPIDR-based store_cpu_topology()
+ * (arch/arm64/kernel/topology.c): the Exynos 7420 DT has no cpu-map, the
+ * clusters (package_id) come from MPIDR Aff1, and it also sets the per-cpu
+ * capacity. The generic version (package_id = cpu_to_node() = 0) would put
+ * all eight CPUs in one package.
+ */
+void __weak store_cpu_topology(unsigned int cpuid)
+{
+	struct cpu_topology *cpuid_topo = &cpu_topology[cpuid];
+
+	if (cpuid_topo->package_id != -1)
+		goto topology_populated;
+
+	cpuid_topo->thread_id = -1;
+	cpuid_topo->core_id = cpuid;
+	cpuid_topo->package_id = cpu_to_node(cpuid);
+
+	pr_debug("CPU%u: package %d core %d thread %d\n",
+		 cpuid, cpuid_topo->package_id, cpuid_topo->core_id,
+		 cpuid_topo->thread_id);
+
+topology_populated:
+	update_siblings_masks(cpuid);
+}
 #endif
