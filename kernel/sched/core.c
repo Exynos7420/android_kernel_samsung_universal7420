@@ -6277,7 +6277,7 @@ int task_can_attach(struct task_struct *p,
 
 		if (unlikely(cpu >= nr_cpu_ids))
 			return -EINVAL;
-		ret = dl_cpu_busy(cpu, p);
+		ret = dl_bw_alloc(cpu, p->dl.dl_bw);
 	}
 #endif
 out:
@@ -6726,7 +6726,7 @@ static int sched_cpu_inactive(struct notifier_block *nfb,
 
 		/* explicitly allow suspend */
 		if (!(action & CPU_TASKS_FROZEN)) {
-			if (dl_cpu_busy(cpu, NULL))
+			if (dl_bw_check_overflow(cpu))
 				return notifier_from_errno(-EBUSY);
 		}
 		return NOTIFY_OK;
