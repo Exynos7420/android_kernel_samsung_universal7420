@@ -62,6 +62,8 @@
 #include <linux/proc_ns.h>
 #include <linux/nsproxy.h>
 #include <linux/file.h>
+#include <linux/sched/deadline.h>
+#include <linux/cpuset.h>
 #include <linux/psi.h>
 #include <net/sock.h>
 
@@ -6099,6 +6101,8 @@ void cgroup_exit(struct task_struct *tsk)
 
 	if (!list_empty(&tsk->cg_list)) {
 		spin_lock_irq(&css_set_lock);
+		if (dl_task(tsk))
+			dec_dl_tasks_cs(tsk);
 		css_set_move_task(tsk, cset, NULL, false);
 		spin_unlock_irq(&css_set_lock);
 	} else {
