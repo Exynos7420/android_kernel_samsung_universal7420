@@ -49,6 +49,22 @@ static void set_power_scale(unsigned int cpu, unsigned long power)
 	per_cpu(cpu_scale, cpu) = power;
 }
 
+/*
+ * Absolute CPU compute capacity (EAS stage 1). Normalised so the most capable
+ * CPU is SCHED_POWER_SCALE (1024). Read from the optional "sched-capacity"
+ * DT property of each cpu node; CPUs without it default to 1024.
+ *
+ * Intentionally separate from cpu_scale above (the cpu_power hook used by the
+ * CFS load balancer): changing cpu_power would change load-balancer behaviour
+ * on the existing HMP scheduler, which this stage must not do.
+ */
+static DEFINE_PER_CPU(unsigned long, cpu_capacity_orig) = SCHED_POWER_SCALE;
+
+unsigned long arch_scale_cpu_capacity(int cpu)
+{
+	return per_cpu(cpu_capacity_orig, cpu);
+}
+
 static int __init get_cpu_for_node(struct device_node *node)
 {
 	struct device_node *cpu_node;
@@ -610,6 +626,34 @@ static void __init reset_cpu_power(void)
 		set_power_scale(cpu, SCHED_POWER_SCALE);
 }
 
+static void __init parse_dt_sched_capacity(void)
+{
+	struct device_node *cn;
+	int cpu;
+
+	for_each_possible_cpu(cpu) {
+		u32 cap;
+
+		/* Too early to use cpu->of_node */
+		cn = of_get_cpu_node(cpu, NULL);
+		if (!cn)
+			continue;
+
+		if (!of_property_read_u32(cn, "sched-capacity", &cap)) {
+			if (cap == 0 || cap > SCHED_POWER_SCALE) {
+				pr_warn("CPU%d: bad sched-capacity %u, using %lu\n",
+					cpu, cap, (unsigned long)SCHED_POWER_SCALE);
+				continue;
+			}
+			per_cpu(cpu_capacity_orig, cpu) = cap;
+		}
+	}
+
+	for_each_possible_cpu(cpu)
+		pr_info("CPU%d: capacity_orig %lu\n", cpu,
+			arch_scale_cpu_capacity(cpu));
+}
+
 void __init init_cpu_topology(void)
 {
 	reset_cpu_topology();
@@ -623,4 +667,5 @@ void __init init_cpu_topology(void)
 
 	reset_cpu_power();
 	parse_dt_cpu_power();
+	parse_dt_sched_capacity();
 }

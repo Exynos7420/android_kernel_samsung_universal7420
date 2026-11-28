@@ -5675,6 +5675,18 @@ unsigned long __weak arch_scale_freq_power(struct sched_domain *sd, int cpu)
 	return default_scale_freq_power(sd, cpu);
 }
 
+/*
+ * EAS stage 1: absolute compute capacity of a CPU, normalised so that the most
+ * capable CPU in the system reports SCHED_POWER_SCALE (1024). This is kept
+ * separate from cpu_power/arch_scale_freq_power() on purpose: that value feeds
+ * the CFS load balancer, and changing it would alter existing HMP behaviour.
+ * Architectures override this; the default treats all CPUs as equal.
+ */
+unsigned long __weak arch_scale_cpu_capacity(int cpu)
+{
+	return SCHED_POWER_SCALE;
+}
+
 static unsigned long default_scale_smt_power(struct sched_domain *sd, int cpu)
 {
 	unsigned long weight = sd->span_weight;

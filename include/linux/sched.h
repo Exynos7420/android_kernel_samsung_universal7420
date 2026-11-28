@@ -1014,6 +1014,8 @@ struct load_weight {
 	unsigned long weight, inv_weight;
 };
 
+extern unsigned long arch_scale_cpu_capacity(int cpu);
+
 struct sched_avg {
 	/*
 	 * These sums represent an infinite geometric series and so are bound

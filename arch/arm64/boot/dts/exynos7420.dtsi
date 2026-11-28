@@ -200,6 +200,7 @@
 			compatible = "arm,cortex-a53", "arm,armv8";
 			reg = <0x0 0x100>;
 			enable-method = "psci";
+			sched-capacity = <385>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@101 {
@@ -207,6 +208,7 @@
 			compatible = "arm,cortex-a53", "arm,armv8";
 			reg = <0x0 0x101>;
 			enable-method = "psci";
+			sched-capacity = <385>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@102 {
@@ -214,6 +216,7 @@
 			compatible = "arm,cortex-a53", "arm,armv8";
 			reg = <0x0 0x102>;
 			enable-method = "psci";
+			sched-capacity = <385>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@103 {
@@ -221,6 +224,7 @@
 			compatible = "arm,cortex-a53", "arm,armv8";
 			reg = <0x0 0x103>;
 			enable-method = "psci";
+			sched-capacity = <385>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@0 {
@@ -228,6 +232,7 @@
 			compatible = "arm,cortex-a57", "arm,armv8";
 			reg = <0x0 0x0>;
 			enable-method = "psci";
+			sched-capacity = <1024>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@1 {
@@ -235,6 +240,7 @@
 			compatible = "arm,cortex-a57", "arm,armv8";
 			reg = <0x0 0x1>;
 			enable-method = "psci";
+			sched-capacity = <1024>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@2 {
@@ -242,6 +248,7 @@
 			compatible = "arm,cortex-a57", "arm,armv8";
 			reg = <0x0 0x2>;
 			enable-method = "psci";
+			sched-capacity = <1024>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 		cpu@3 {
@@ -249,6 +256,7 @@
 			compatible = "arm,cortex-a57", "arm,armv8";
 			reg = <0x0 0x3>;
 			enable-method = "psci";
+			sched-capacity = <1024>;
 			cpu-idle-states = <&CPU_SLEEP_0 &CPU_SLEEP_1 &CPU_SLEEP_2>;
 		};
 	};
