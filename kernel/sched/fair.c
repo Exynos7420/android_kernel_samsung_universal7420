@@ -5580,6 +5580,14 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 		if (cpu_overutilized(task_cpu(p)))
 			return target_cpu;
 
+		/*
+		 * The (boosted) task does not fit the previous cpu any more:
+		 * the boost asks for performance, so don't let the energy
+		 * estimate keep it on a cpu that is too small for it.
+		 */
+		if (sched_feat(EAS_BOOST_BYPASS) && !task_fits_max(p, task_cpu(p)))
+			return target_cpu;
+
 		if (energy_diff(&eenv) >= 0)
 			return task_cpu(p);
 	}
