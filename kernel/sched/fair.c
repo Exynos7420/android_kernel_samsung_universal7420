@@ -5037,6 +5037,13 @@ static inline unsigned int hmp_offload_down(int cpu, struct sched_entity *se)
 }
 #endif /* CONFIG_SCHED_HMP */
 
+/* EAS decision counters, shown in /proc/sched_debug (diagnostic only) */
+atomic_long_t eas_wake_calls = ATOMIC_LONG_INIT(0);	/* wake-ups seen with ENERGY_AWARE on */
+atomic_long_t eas_skip_overutil = ATOMIC_LONG_INIT(0);	/* skipped: a cpu was over-utilized */
+atomic_long_t eas_no_sd_ea = ATOMIC_LONG_INIT(0);	/* no energy-aware domain on prev cpu */
+atomic_long_t eas_moved = ATOMIC_LONG_INIT(0);		/* energy model moved the task */
+atomic_long_t eas_kept = ATOMIC_LONG_INIT(0);		/* energy model kept the task */
+
 static int energy_aware_wake_cpu(struct task_struct *p, int target)
 {
 	struct sched_domain *sd;
@@ -5172,10 +5179,16 @@ select_task_rq_fair(struct task_struct *p, int sd_flag, int wake_flags)
 	 * when ENERGY_AWARE is on and no cpu is over-utilized, let the energy
 	 * model pick the cpu; otherwise fall through to the normal path.
 	 */
-	if (energy_aware() && (sd_flag & SD_BALANCE_WAKE) &&
-	    !system_overutilized()) {
-		new_cpu = energy_aware_wake_cpu(p, prev_cpu);
-		goto unlock;
+	if (energy_aware() && (sd_flag & SD_BALANCE_WAKE)) {
+		atomic_long_inc(&eas_wake_calls);
+		if (!system_overutilized()) {
+			if (!rcu_dereference(per_cpu(sd_ea, task_cpu(p))))
+				atomic_long_inc(&eas_no_sd_ea);
+			new_cpu = energy_aware_wake_cpu(p, prev_cpu);
+			atomic_long_inc(new_cpu != task_cpu(p) ? &eas_moved : &eas_kept);
+			goto unlock;
+		}
+		atomic_long_inc(&eas_skip_overutil);
 	}
 
 	if (affine_sd) {

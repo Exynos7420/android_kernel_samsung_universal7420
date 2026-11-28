@@ -1437,5 +1437,8 @@ static inline unsigned long capacity_curr_of(int cpu)
 {
 	return sched_capacity_curr(cpu);
 }
+/* EAS decision counters (fair.c), printed by /proc/sched_debug */
+extern atomic_long_t eas_wake_calls, eas_skip_overutil, eas_no_sd_ea,
+		     eas_moved, eas_kept;
 #endif /* CONFIG_SMP */
 

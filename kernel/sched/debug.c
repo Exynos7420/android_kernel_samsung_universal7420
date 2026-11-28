@@ -309,6 +309,17 @@ do {									\
 	P(cpu_load[3]);
 	P(cpu_load[4]);
 #ifdef CONFIG_SMP
+	{
+		struct sched_domain *ea_sd;
+
+		rcu_read_lock();
+		ea_sd = rcu_dereference(per_cpu(sd_ea, cpu));
+		SEQ_printf(m, "  .%-30s: %d\n", "sd_ea_span_weight",
+			   ea_sd ? cpumask_weight(sched_domain_span(ea_sd)) : 0);
+		rcu_read_unlock();
+	}
+#endif
+#ifdef CONFIG_SMP
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_orig", sched_capacity_orig(cpu));
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_curr", sched_capacity_curr(cpu));
 	SEQ_printf(m, "  .%-30s: %lu\n", "cpu_util", sched_cpu_util(cpu));
@@ -373,6 +384,13 @@ static void sched_debug_header(struct seq_file *m)
 	SEQ_printf(m, "%-40s: %Ld.%06ld\n", #x, SPLIT_NS(x))
 	PN(ktime);
 	PN(sched_clk);
+#ifdef CONFIG_SMP
+	SEQ_printf(m, "eas_wake_calls                : %ld\n", atomic_long_read(&eas_wake_calls));
+	SEQ_printf(m, "eas_skip_overutil             : %ld\n", atomic_long_read(&eas_skip_overutil));
+	SEQ_printf(m, "eas_no_sd_ea                  : %ld\n", atomic_long_read(&eas_no_sd_ea));
+	SEQ_printf(m, "eas_moved                     : %ld\n", atomic_long_read(&eas_moved));
+	SEQ_printf(m, "eas_kept                      : %ld\n", atomic_long_read(&eas_kept));
+#endif
 	PN(cpu_clk);
 	P(jiffies);
 #ifdef CONFIG_HAVE_UNSTABLE_SCHED_CLOCK
