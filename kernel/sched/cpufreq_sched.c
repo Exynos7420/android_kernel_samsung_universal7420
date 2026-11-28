@@ -354,6 +354,8 @@ static int cpufreq_sched_policy_exit(struct cpufreq_policy *policy)
 	clear_sched_freq();
 	if (cpufreq_driver_slow) {
 		kthread_stop(gd->task);
+		/* an irq_work may still be queued; it points into gd */
+		irq_work_sync(&gd->irq_work);
 		put_task_struct(gd->task);
 	}
 
@@ -396,6 +398,13 @@ static int cpufreq_sched_stop(struct cpufreq_policy *policy)
 
 	for_each_cpu(cpu, policy->cpus)
 		per_cpu(enabled, cpu) = 0;
+
+	/*
+	 * The scheduler hooks run with irqs off and may already have read
+	 * policy->governor_data before 'enabled' was cleared. Wait for them to
+	 * finish: POLICY_EXIT frees the governor data right after this.
+	 */
+	synchronize_sched();
 
 	return 0;
 }
