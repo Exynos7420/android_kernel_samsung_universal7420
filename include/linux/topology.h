@@ -111,6 +111,9 @@ int arch_update_cpu_topology(void);
 #endif /* CONFIG_SCHED_SMT */
 
 #ifdef CONFIG_SCHED_MC
+#ifndef SD_MC_EXTRA_FLAGS
+#define SD_MC_EXTRA_FLAGS	0
+#endif
 /* Common values for MC siblings. for now mostly derived from SD_CPU_INIT */
 #ifndef SD_MC_INIT
 #define SD_MC_INIT (struct sched_domain) {				\
@@ -132,6 +135,7 @@ int arch_update_cpu_topology(void);
 				| 0*SD_SHARE_CPUPOWER			\
 				| 1*SD_SHARE_PKG_RESOURCES		\
 				| 0*SD_SERIALIZE			\
+				| SD_MC_EXTRA_FLAGS			\
 				,					\
 	.last_balance		= jiffies,				\
 	.balance_interval	= 1,					\

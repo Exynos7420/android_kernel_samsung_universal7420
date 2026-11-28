@@ -626,6 +626,114 @@ static void __init reset_cpu_power(void)
 		set_power_scale(cpu, SCHED_POWER_SCALE);
 }
 
+/*
+ * EAS energy model for the Exynos 7420 (ESTIMATED, not measured).
+ *
+ * Frequencies are the real OPP lists of the two clusters (A53: 400-1500 MHz,
+ * A57: 800-2100 MHz). Capacity is capacity_orig scaled by frequency. Power per
+ * core is dynamic P = K * f * V^2 plus a leakage term scaling with V^2, with
+ * an assumed linear voltage curve (A53 0.85-1.15 V, A57 0.90-1.30 V). The
+ * calibration targets ~320+25 mW per A53 core at 1.5 GHz and ~1900+300 mW per
+ * A57 core at 2.1 GHz, so that at equal capacity the A53 is cheaper, as on the
+ * real hardware. The shared (cluster) tables model L2/uncore power as 15% of
+ * the core power at the same OPP. Units are mW. Replace with measured numbers
+ * when available.
+ */
+static struct capacity_state little_core_cap[] = {
+	{ .cap =  103, .power =   60 },
+	{ .cap =  128, .power =   77 },
+	{ .cap =  154, .power =   95 },
+	{ .cap =  180, .power =  114 },
+	{ .cap =  205, .power =  136 },
+	{ .cap =  231, .power =  160 },
+	{ .cap =  257, .power =  185 },
+	{ .cap =  283, .power =  214 },
+	{ .cap =  308, .power =  242 },
+	{ .cap =  333, .power =  273 },
+	{ .cap =  359, .power =  308 },
+	{ .cap =  385, .power =  345 },
+};
+
+static struct capacity_state little_cluster_cap[] = {
+	{ .cap =  103, .power =    9 },
+	{ .cap =  128, .power =   11 },
+	{ .cap =  154, .power =   14 },
+	{ .cap =  180, .power =   17 },
+	{ .cap =  205, .power =   20 },
+	{ .cap =  231, .power =   24 },
+	{ .cap =  257, .power =   28 },
+	{ .cap =  283, .power =   32 },
+	{ .cap =  308, .power =   36 },
+	{ .cap =  333, .power =   41 },
+	{ .cap =  359, .power =   46 },
+	{ .cap =  385, .power =   52 },
+};
+
+static struct capacity_state big_core_cap[] = {
+	{ .cap =  390, .power =  491 },
+	{ .cap =  439, .power =  571 },
+	{ .cap =  488, .power =  659 },
+	{ .cap =  536, .power =  755 },
+	{ .cap =  585, .power =  858 },
+	{ .cap =  634, .power =  970 },
+	{ .cap =  683, .power = 1091 },
+	{ .cap =  731, .power = 1220 },
+	{ .cap =  780, .power = 1358 },
+	{ .cap =  831, .power = 1513 },
+	{ .cap =  878, .power = 1664 },
+	{ .cap =  925, .power = 1826 },
+	{ .cap =  975, .power = 2011 },
+	{ .cap = 1024, .power = 2200 },
+};
+
+static struct capacity_state big_cluster_cap[] = {
+	{ .cap =  390, .power =   74 },
+	{ .cap =  439, .power =   86 },
+	{ .cap =  488, .power =   99 },
+	{ .cap =  536, .power =  113 },
+	{ .cap =  585, .power =  129 },
+	{ .cap =  634, .power =  146 },
+	{ .cap =  683, .power =  164 },
+	{ .cap =  731, .power =  183 },
+	{ .cap =  780, .power =  204 },
+	{ .cap =  831, .power =  227 },
+	{ .cap =  878, .power =  250 },
+	{ .cap =  925, .power =  274 },
+	{ .cap =  975, .power =  302 },
+	{ .cap = 1024, .power =  330 },
+};
+
+static struct idle_state little_core_idle[]    = { { .power =   8 } };
+static struct idle_state little_cluster_idle[] = { { .power =  15 } };
+static struct idle_state big_core_idle[]       = { { .power =  40 } };
+static struct idle_state big_cluster_idle[]    = { { .power =  60 } };
+
+#define SGE(n, caps, idles) \
+static const struct sched_group_energy n = { \
+	.nr_idle_states = ARRAY_SIZE(idles), .idle_states = idles, \
+	.nr_cap_states = ARRAY_SIZE(caps),  .cap_states = caps, \
+}
+SGE(little_core_sge,    little_core_cap,    little_core_idle);
+SGE(little_cluster_sge, little_cluster_cap, little_cluster_idle);
+SGE(big_core_sge,       big_core_cap,       big_core_idle);
+SGE(big_cluster_sge,    big_cluster_cap,    big_cluster_idle);
+
+/* A cpu with capacity_orig below the maximum is a LITTLE core */
+static inline bool eas_cpu_is_little(int cpu)
+{
+	return arch_scale_cpu_capacity(cpu) < SCHED_POWER_SCALE;
+}
+
+const struct sched_group_energy * const arch_core_energy(int cpu)
+{
+	return eas_cpu_is_little(cpu) ? &little_core_sge : &big_core_sge;
+}
+
+const struct sched_group_energy * const arch_cluster_energy(int cpu)
+{
+	return eas_cpu_is_little(cpu) ? &little_cluster_sge : &big_cluster_sge;
+}
+
 static void __init parse_dt_sched_capacity(void)
 {
 	struct device_node *cn;

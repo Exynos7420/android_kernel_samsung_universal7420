@@ -980,6 +980,9 @@ struct sched_group_energy {
 typedef
 const struct sched_group_energy * const(*sched_domain_energy_f)(int cpu);
 
+extern const struct sched_group_energy * const arch_core_energy(int cpu);
+extern const struct sched_group_energy * const arch_cluster_energy(int cpu);
+
 #ifdef CONFIG_SCHED_HMP
 struct hmp_domain {
 	struct cpumask cpus;

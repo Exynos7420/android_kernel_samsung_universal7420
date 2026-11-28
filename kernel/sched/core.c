@@ -6723,17 +6723,31 @@ static const struct cpumask *cpu_smt_mask(int cpu)
 /*
  * Topology list, bottom-up.
  */
+/*
+ * Architecture-provided EAS energy data per topology level. The default
+ * (NULL) leaves energy awareness unavailable on that level.
+ */
+const struct sched_group_energy * const __weak arch_core_energy(int cpu)
+{
+	return NULL;
+}
+
+const struct sched_group_energy * const __weak arch_cluster_energy(int cpu)
+{
+	return NULL;
+}
+
 static struct sched_domain_topology_level default_topology[] = {
 #ifdef CONFIG_SCHED_SMT
 	{ sd_init_SIBLING, cpu_smt_mask, },
 #endif
 #ifdef CONFIG_SCHED_MC
-	{ sd_init_MC, cpu_coregroup_mask, },
+	{ sd_init_MC, cpu_coregroup_mask, arch_core_energy, },
 #endif
 #ifdef CONFIG_SCHED_BOOK
 	{ sd_init_BOOK, cpu_book_mask, },
 #endif
-	{ sd_init_CPU, cpu_cpu_mask, },
+	{ sd_init_CPU, cpu_cpu_mask, arch_cluster_energy, },
 	{ NULL, },
 };
 
