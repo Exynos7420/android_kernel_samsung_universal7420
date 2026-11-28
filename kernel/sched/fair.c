@@ -5445,7 +5445,7 @@ static int find_idle_target(struct task_struct *p)
 }
 #endif /* CONFIG_CGROUP_SCHEDTUNE */
 
-static int energy_aware_wake_cpu(struct task_struct *p, int target)
+static int __energy_aware_wake_cpu(struct task_struct *p, int target)
 {
 	struct sched_domain *sd;
 	struct sched_group *sg, *sg_target;
@@ -5496,6 +5496,10 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 	} while (sg = sg->next, sg != sd->groups);
 
 	task_util_boosted = boosted_task_util(p);
+#ifdef CONFIG_CGROUP_SCHEDTUNE
+	if (schedtune_task_boost(p) > 0)
+		trace_printk("EAS_DBG %s/%d boost=%d util=%lu boosted=%lu prev=%d sg_target_first=%d fits_prev=%d\n", p->comm, p->pid, schedtune_task_boost(p), task_util(p), task_util_boosted, task_cpu(p), group_first_cpu(sg_target), task_fits_max(p, task_cpu(p)));
+#endif
 
 	/*
 	 * Spread, don't pack: waking a task onto a CPU that is already running
@@ -5607,6 +5611,17 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
  *
  * preempt must be disabled.
  */
+static int energy_aware_wake_cpu(struct task_struct *p, int target)
+{
+	int ret = __energy_aware_wake_cpu(p, target);
+
+#ifdef CONFIG_CGROUP_SCHEDTUNE
+	if (schedtune_task_boost(p) > 0)
+		trace_printk("EAS_DBG %s/%d -> cpu %d (prev %d, target arg %d)\n", p->comm, p->pid, ret, task_cpu(p), target);
+#endif
+	return ret;
+}
+
 static int
 select_task_rq_fair(struct task_struct *p, int sd_flag, int wake_flags)
 {
