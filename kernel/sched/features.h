@@ -81,3 +81,5 @@ SCHED_FEAT(EAS_PREFER_IDLE, true)
 SCHED_FEAT(EAS_IDLE_PREV, false)
 SCHED_FEAT(EAS_IDLE_LITTLE_FIRST, false)
 SCHED_FEAT(EAS_IDLE_SPARE_FIRST, false)
+/* EAS wake-up: spread to an idle CPU instead of packing onto a busy one */
+SCHED_FEAT(EAS_WAKE_SPREAD, true)

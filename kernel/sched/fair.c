@@ -5452,6 +5452,7 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 	int target_max_cap = INT_MAX;
 	int target_cpu = task_cpu(p);
 	unsigned long task_util_boosted, new_util;
+	bool idle_found = false;
 	int i;
 
 	sd = rcu_dereference(per_cpu(sd_ea, task_cpu(p)));
@@ -5495,7 +5496,34 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 	} while (sg = sg->next, sg != sd->groups);
 
 	task_util_boosted = boosted_task_util(p);
+
+	/*
+	 * Spread, don't pack: waking a task onto a CPU that is already running
+	 * something makes it wait on the runqueue (measured: UI threads waited
+	 * 2-2.5x longer under EAS than under HMP). If the previous CPU is idle
+	 * and the task fits, stay there (warm, already clocked); otherwise take
+	 * the first idle CPU of the chosen group on which it fits.
+	 */
+	if (sched_feat(EAS_WAKE_SPREAD)) {
+		int prev = task_cpu(p);
+
+		if (cpumask_test_cpu(prev, sched_group_cpus(sg_target)) &&
+		    cpumask_test_cpu(prev, tsk_cpus_allowed(p)) && idle_cpu(prev) &&
+		    cpu_util(prev) + task_util_boosted <= capacity_orig_of(prev))
+			return prev;
+
+		for_each_cpu_and(i, tsk_cpus_allowed(p), sched_group_cpus(sg_target)) {
+			if (idle_cpu(i) &&
+			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
+				target_cpu = i;
+				idle_found = true;
+				break;
+			}
+		}
+	}
+
 	/* Find cpu with sufficient capacity */
+	if (!idle_found)
 	for_each_cpu_and(i, tsk_cpus_allowed(p), sched_group_cpus(sg_target)) {
 		/*
 		 * p's blocked utilization is still accounted for on prev_cpu
@@ -5522,6 +5550,23 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 		if (target_cpu == task_cpu(p))
 			target_cpu = i;
 	}
+
+	/*
+	 * The group has no idle CPU: if some other CPU in the system is idle
+	 * and the task fits there, use it rather than queueing behind work.
+	 */
+	if (sched_feat(EAS_WAKE_SPREAD) && !idle_found && !idle_cpu(target_cpu)) {
+		for_each_cpu(i, tsk_cpus_allowed(p)) {
+			if (cpu_online(i) && idle_cpu(i) &&
+			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
+				return i;
+			}
+		}
+	}
+
+	/* an idle target for a task leaving a busy cpu: latency first */
+	if (idle_found && !idle_cpu(task_cpu(p)))
+		return target_cpu;
 
 	if (target_cpu != task_cpu(p)) {
 		struct energy_env eenv = {
