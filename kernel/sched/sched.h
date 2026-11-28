@@ -1413,3 +1413,33 @@ extern unsigned long sched_cpu_util(int cpu);
 extern unsigned long sched_task_util(struct task_struct *p);
 #endif
 
+#ifdef CONFIG_SMP
+/*
+ * EAS compat: the cherry-picked EAS patches use the 3.18-era names. Map them
+ * onto the Stage 1 accessors, which provide the same scale-invariant
+ * quantities on top of the 3.10 load tracking.
+ */
+#define SCHED_CAPACITY_SHIFT	SCHED_POWER_SHIFT
+#define SCHED_CAPACITY_SCALE	SCHED_POWER_SCALE
+
+static inline unsigned long cpu_util(int cpu)
+{
+	return sched_cpu_util(cpu);
+}
+
+static inline unsigned long task_util(struct task_struct *p)
+{
+	return sched_task_util(p);
+}
+
+static inline unsigned long capacity_orig_of(int cpu)
+{
+	return sched_capacity_orig(cpu);
+}
+
+static inline unsigned long capacity_curr_of(int cpu)
+{
+	return sched_capacity_curr(cpu);
+}
+#endif /* CONFIG_SMP */
+
