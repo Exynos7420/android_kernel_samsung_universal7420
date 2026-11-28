@@ -7648,6 +7648,10 @@ static unsigned int hmp_up_migration(int cpu, int *target_cpu, struct sched_enti
 	unsigned int min_load;
 	u64 now;
 
+	/* EAS owns task placement while ENERGY_AWARE is on */
+	if (energy_aware())
+		return 0;
+
 	if (hmp_cpu_is_fastest(cpu))
 		return 0;
 
@@ -7702,6 +7706,10 @@ static unsigned int hmp_down_migration(int cpu, struct sched_entity *se)
 {
 	struct task_struct *p = task_of(se);
 	u64 now;
+
+	/* EAS owns task placement while ENERGY_AWARE is on */
+	if (energy_aware())
+		return 0;
 
 	if (hmp_cpu_is_slowest(cpu))
 		return 0;
@@ -8019,6 +8027,10 @@ static void hmp_force_up_migration(int this_cpu)
 	unsigned int force;
 	struct task_struct *p;
 
+	/* EAS owns task placement while ENERGY_AWARE is on */
+	if (energy_aware())
+		return;
+
 	if (!spin_trylock(&hmp_force_migration)) {
 		//trace_printk("CPU%d FAILED TO GET MIGRATION SPINLOCK\n", this_cpu);
 		return;
@@ -8109,6 +8121,10 @@ static unsigned int hmp_idle_pull(int this_cpu)
 	unsigned int force=0;
 	unsigned int up_threshold;
 	struct task_struct *p = NULL;
+
+	/* EAS owns task placement while ENERGY_AWARE is on */
+	if (energy_aware())
+		return 0;
 
 	if (!hmp_cpu_is_slowest(this_cpu))
 		hmp_domain = hmp_slower_domain(this_cpu);
