@@ -12,6 +12,8 @@
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
 #include <linux/cpufreq.h>
+#include <linux/delay.h>
+#include <linux/irq_work.h>
 #include <linux/kthread.h>
 #include <linux/slab.h>
 #include <trace/events/power.h>
@@ -53,6 +55,7 @@ struct sugov_policy {
 	struct kthread_worker worker;
 	struct task_struct *thread;
 	bool work_in_progress;
+	bool stopping;		/* 3.10: tells sugov_work() to give up retrying */
 
 	bool need_freq_update;
 };
@@ -196,7 +199,7 @@ static void sugov_get_util(unsigned long *util, unsigned long *max, u64 time)
 	unsigned long max_cap, rt;
 	s64 delta;
 
-	max_cap = arch_scale_cpu_capacity(NULL, cpu);
+	max_cap = arch_scale_cpu_capacity(cpu);
 
 	sched_avg_update(rq);
 	delta = time - rq->age_stamp;
@@ -205,7 +208,7 @@ static void sugov_get_util(unsigned long *util, unsigned long *max, u64 time)
 	rt = div64_u64(rq->rt_avg, sched_avg_period() + delta);
 	rt = (rt * max_cap) >> SCHED_CAPACITY_SHIFT;
 
-	*util = min(rq->cfs.avg.util_avg + rt, max_cap);
+	*util = min(sched_cpu_util(cpu) + rt, max_cap);
 	*max = max_cap;
 }
 
@@ -390,10 +393,25 @@ static void sugov_work(struct kthread_work *work)
 {
 	struct sugov_policy *sg_policy = container_of(work, struct sugov_policy, work);
 
-	mutex_lock(&sg_policy->work_lock);
-	__cpufreq_driver_target(sg_policy->policy, sg_policy->next_freq,
-				CPUFREQ_RELATION_L);
-	mutex_unlock(&sg_policy->work_lock);
+	/*
+	 * 3.10: __cpufreq_driver_target() needs the policy write lock, which
+	 * the governor stop/limits paths hold while waiting for us. Try-lock
+	 * and retry (dropping work_lock between tries) instead of blocking.
+	 */
+	while (!READ_ONCE(sg_policy->stopping)) {
+		struct cpufreq_policy *policy = sg_policy->policy;
+
+		mutex_lock(&sg_policy->work_lock);
+		if (cpufreq_policy_trylock_write(policy)) {
+			__cpufreq_driver_target(policy, sg_policy->next_freq,
+						CPUFREQ_RELATION_L);
+			cpufreq_policy_unlock_write(policy);
+			mutex_unlock(&sg_policy->work_lock);
+			break;
+		}
+		mutex_unlock(&sg_policy->work_lock);
+		usleep_range(200, 400);
+	}
 
 	sg_policy->work_in_progress = false;
 }
@@ -726,6 +744,7 @@ static int sugov_start(struct cpufreq_policy *policy)
 	sg_policy->last_freq_update_time = 0;
 	sg_policy->next_freq = UINT_MAX;
 	sg_policy->work_in_progress = false;
+	sg_policy->stopping = false;
 	sg_policy->need_freq_update = false;
 	sg_policy->cached_raw_freq = 0;
 
@@ -754,6 +773,7 @@ static int sugov_stop(struct cpufreq_policy *policy)
 
 	synchronize_sched();
 
+	WRITE_ONCE(sg_policy->stopping, true);
 	if (!policy->fast_switch_enabled) {
 		irq_work_sync(&sg_policy->irq_work);
 		kthread_cancel_work_sync(&sg_policy->work);

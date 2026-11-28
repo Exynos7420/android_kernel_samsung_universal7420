@@ -1545,5 +1545,10 @@ static inline void cpufreq_update_this_cpu(struct rq *rq, unsigned int flags) {}
 #define arch_scale_freq_invariant()     (true)
 #endif
 #else /* arch_scale_freq_capacity */
-#define arch_scale_freq_invariant()     (false)
+/*
+ * 3.10 tree: sched_cpu_util() already returns utilization on the 0..capacity
+ * scale (frequency- and cpu-invariant, see EAS stage 1), so schedutil should
+ * scale against the maximum frequency rather than the current one.
+ */
+#define arch_scale_freq_invariant()     (true)
 #endif

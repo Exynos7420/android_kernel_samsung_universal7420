@@ -408,7 +408,7 @@ unsigned int cpufreq_driver_resolve_freq(struct cpufreq_policy *policy,
 	target_freq = clamp_val(target_freq, policy->min, policy->max);
 	policy->cached_target_freq = target_freq;
 
-	if (cpufreq_driver->target_index) {
+	{
 		struct cpufreq_frequency_table *table =
 			cpufreq_frequency_get_table(policy->cpu);
 		unsigned int idx;
