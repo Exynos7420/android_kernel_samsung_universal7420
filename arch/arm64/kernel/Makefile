@@ -9,6 +9,8 @@ CFLAGS_armv8_deprecated.o := -I$(src)
 CFLAGS_REMOVE_ftrace.o = -pg
 CFLAGS_REMOVE_insn.o = -pg
 CFLAGS_REMOVE_return_address.o = -pg
+# psci: register-bound inline asm (__asmeq) breaks under the mcount prologue with clang
+CFLAGS_REMOVE_psci.o = -pg
 
 # Object file lists.
 arm64-obj-y		:= debug-monitors.o entry.o irq.o fpsimd.o		\
