@@ -76,3 +76,8 @@ SCHED_FEAT(NUMA_FORCE,	false)
  * decisions optimizing for energy efficiency.
  */
 SCHED_FEAT(ENERGY_AWARE, true)
+/* EAS prefer_idle experiments (runtime A/B via /sys/kernel/debug/sched_features) */
+SCHED_FEAT(EAS_PREFER_IDLE, true)
+SCHED_FEAT(EAS_IDLE_PREV, false)
+SCHED_FEAT(EAS_IDLE_LITTLE_FIRST, false)
+SCHED_FEAT(EAS_IDLE_SPARE_FIRST, false)

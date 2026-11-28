@@ -5385,12 +5385,23 @@ static int find_idle_target(struct task_struct *p)
 {
 	unsigned long min_util = boosted_task_util(p);
 	unsigned long max_spare = 0;
-	int spare_cpu = -1, active_cpu = -1;
+	int spare_cpu = -1, active_cpu = -1, idle_fallback = -1;
 	unsigned long best_active_util = ULONG_MAX;
-	int i;
+	int i, n;
 
-	for (i = nr_cpu_ids - 1; i >= 0; i--) {
+	if (sched_feat(EAS_IDLE_PREV)) {
+		int prev = task_cpu(p);
+
+		if (cpu_online(prev) && cpumask_test_cpu(prev, tsk_cpus_allowed(p)) &&
+		    idle_cpu(prev) &&
+		    max(min_util, cpu_util(prev) + task_util(p)) <= capacity_orig_of(prev))
+			return prev;
+	}
+
+	for (n = 0; n < nr_cpu_ids; n++) {
 		unsigned long capacity_orig, capacity_curr, new_util;
+
+		i = sched_feat(EAS_IDLE_LITTLE_FIRST) ? n : nr_cpu_ids - 1 - n;
 
 		if (!cpu_online(i) || !cpumask_test_cpu(i, tsk_cpus_allowed(p)))
 			continue;
@@ -5403,8 +5414,13 @@ static int find_idle_target(struct task_struct *p)
 		if (new_util > capacity_orig)
 			continue;
 
-		if (idle_cpu(i))
-			return i;
+		if (idle_cpu(i)) {
+			if (!sched_feat(EAS_IDLE_SPARE_FIRST))
+				return i;
+			if (idle_fallback < 0)
+				idle_fallback = i;
+			continue;
+		}
 
 		if (capacity_curr > new_util &&
 		    capacity_orig - new_util > max_spare) {
@@ -5421,7 +5437,11 @@ static int find_idle_target(struct task_struct *p)
 		}
 	}
 
-	return spare_cpu >= 0 ? spare_cpu : active_cpu;
+	if (spare_cpu >= 0)
+		return spare_cpu;
+	if (idle_fallback >= 0)
+		return idle_fallback;
+	return active_cpu;
 }
 #endif /* CONFIG_CGROUP_SCHEDTUNE */
 
@@ -5440,7 +5460,7 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 		return target;
 
 #ifdef CONFIG_CGROUP_SCHEDTUNE
-	if (schedtune_prefer_idle(p) > 0) {
+	if (sched_feat(EAS_PREFER_IDLE) && schedtune_prefer_idle(p) > 0) {
 		int idle_target = find_idle_target(p);
 
 		if (idle_target >= 0)
