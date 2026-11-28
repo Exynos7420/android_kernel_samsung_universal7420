@@ -5743,8 +5743,14 @@ unlock:
 			return new_cpu;
 		}
 	}
-	/* Make sure that the task stays in its previous hmp domain */
-	if (!cpumask_test_cpu(new_cpu, &hmp_cpu_domain(task_cpu(p))->cpus))
+	/*
+	 * Make sure that the task stays in its previous hmp domain. Under
+	 * ENERGY_AWARE the energy model owns cross-cluster placement; this check
+	 * used to veto every wake-up decision that picked the other cluster, so
+	 * the big cluster was never used for wake-ups.
+	 */
+	if (!energy_aware() &&
+	    !cpumask_test_cpu(new_cpu, &hmp_cpu_domain(task_cpu(p))->cpus))
 		return task_cpu(p);
 #endif
 
