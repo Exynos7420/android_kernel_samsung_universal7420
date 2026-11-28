@@ -1036,6 +1036,14 @@ struct sched_avg {
 #endif
 #endif
 	u32 usage_avg_sum;
+	/*
+	 * EAS stage 1: running-time sum that is both frequency- and
+	 * CPU-capacity-invariant (usage_avg_sum above is only frequency
+	 * invariant and has other users, so it is left untouched), and the
+	 * per-entity utilization derived from it on a 0..1024 scale.
+	 */
+	u32 util_avg_sum;
+	unsigned long util_avg_contrib;
 };
 
 #ifdef CONFIG_SCHEDSTATS

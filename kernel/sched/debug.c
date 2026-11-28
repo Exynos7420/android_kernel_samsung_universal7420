@@ -71,6 +71,7 @@ static void print_cfs_group_stats(struct seq_file *m, int cpu, struct task_group
 		struct sched_avg *avg = &cpu_rq(cpu)->avg;
 		P(avg->runnable_avg_sum);
 		P(avg->runnable_avg_period);
+		P(avg->util_avg_sum);
 		return;
 	}
 
@@ -95,6 +96,8 @@ static void print_cfs_group_stats(struct seq_file *m, int cpu, struct task_group
 	P(se->avg.runnable_avg_sum);
 	P(se->avg.runnable_avg_period);
 	P(se->avg.usage_avg_sum);
+	P(se->avg.util_avg_sum);
+	P(se->avg.util_avg_contrib);
 	P(se->avg.load_avg_contrib);
 	P(se->avg.decay_count);
 #endif
@@ -305,6 +308,11 @@ do {									\
 	P(cpu_load[2]);
 	P(cpu_load[3]);
 	P(cpu_load[4]);
+#ifdef CONFIG_SMP
+	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_orig", sched_capacity_orig(cpu));
+	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_curr", sched_capacity_curr(cpu));
+	SEQ_printf(m, "  .%-30s: %lu\n", "cpu_util", sched_cpu_util(cpu));
+#endif
 #undef P
 #undef PN
 

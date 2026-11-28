@@ -1345,6 +1345,12 @@ static struct cpufreq_extents freq_scale[CONFIG_NR_CPUS];
  *   load_avg = u_0` + y*(u_0 + u_1*y + u_2*y^2 + ... )
  *            = u_0 + u_1*y + u_2*y^2 + ... [re-labeling u_i --> u_{i+1}]
  */
+/* Scale an already time/frequency-scaled quantity by CPU capacity. */
+static inline u32 __util_cpu_scale(u32 v, unsigned long cpu_scale)
+{
+	return (v * cpu_scale) >> SCHED_POWER_SHIFT;
+}
+
 static __always_inline int __update_entity_runnable_avg(u64 now,
 							struct sched_avg *sa,
 							int runnable,
@@ -1354,6 +1360,7 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 	u64 delta, periods;
 	u32 runnable_contrib;
 	int delta_w, decayed = 0;
+	unsigned long cpu_scale = SCHED_POWER_SCALE;
 #ifdef CONFIG_HMP_FREQUENCY_INVARIANT_SCALE
 	u64 scaled_delta;
 	u32 scaled_runnable_contrib;
@@ -1383,6 +1390,10 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		return 0;
 	sa->last_runnable_update = now;
 
+	/* CPU-capacity invariance for the utilization sum (cpu < 0: unknown) */
+	if (cpu >= 0)
+		cpu_scale = arch_scale_cpu_capacity(cpu);
+
 #ifdef CONFIG_HMP_FREQUENCY_INVARIANT_SCALE
 	/* retrieve scale factor for load */
 	if (hmp_data.freqinvar_load_scale_enabled)
@@ -1407,13 +1418,17 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 				>> SCHED_FREQSCALE_SHIFT;
 		if (runnable)
 			sa->runnable_avg_sum += scaled_delta_w;
-		if (running)
+		if (running) {
 			sa->usage_avg_sum += scaled_delta_w;
+			sa->util_avg_sum += __util_cpu_scale(scaled_delta_w, cpu_scale);
+		}
 #else
 		if (runnable)
 			sa->runnable_avg_sum += delta_w;
-		if (running)
+		if (running) {
 			sa->usage_avg_sum += delta_w;
+			sa->util_avg_sum += __util_cpu_scale(delta_w, cpu_scale);
+		}
 #endif /* #ifdef CONFIG_HMP_FREQUENCY_INVARIANT_SCALE */
 		sa->runnable_avg_period += delta_w;
 
@@ -1428,6 +1443,7 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 		sa->runnable_avg_period = decay_load(sa->runnable_avg_period,
 						     periods + 1);
 		sa->usage_avg_sum = decay_load(sa->usage_avg_sum, periods + 1);
+		sa->util_avg_sum = decay_load(sa->util_avg_sum, periods + 1);
 		/* add the contribution from this period */
 		/* Efficiently calculate \sum (1..n_period) 1024*y^i */
 		runnable_contrib = __compute_runnable_contrib(periods);
@@ -1440,13 +1456,17 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 				>> SCHED_FREQSCALE_SHIFT;
 		if (runnable)
 			sa->runnable_avg_sum += scaled_runnable_contrib;
-		if (running)
+		if (running) {
 			sa->usage_avg_sum += scaled_runnable_contrib;
+			sa->util_avg_sum += __util_cpu_scale(scaled_runnable_contrib, cpu_scale);
+		}
 #else
 		if (runnable)
 			sa->runnable_avg_sum += runnable_contrib;
-		if (running)
+		if (running) {
 			sa->usage_avg_sum += runnable_contrib;
+			sa->util_avg_sum += __util_cpu_scale(runnable_contrib, cpu_scale);
+		}
 #endif /* CONFIG_HMP_FREQUENCY_INVARIANT_SCALE */
 		sa->runnable_avg_period += runnable_contrib;
 
@@ -1461,17 +1481,59 @@ static __always_inline int __update_entity_runnable_avg(u64 now,
 	scaled_delta = ((delta * curr_scale) >> SCHED_FREQSCALE_SHIFT);
 	if (runnable)
 		sa->runnable_avg_sum += scaled_delta;
-	if (running)
+	if (running) {
 		sa->usage_avg_sum += scaled_delta;
+		sa->util_avg_sum += __util_cpu_scale(scaled_delta, cpu_scale);
+	}
 #else
 	if (runnable)
 		sa->runnable_avg_sum += delta;
-	if (running)
+	if (running) {
 		sa->usage_avg_sum += delta;
+		sa->util_avg_sum += __util_cpu_scale(delta, cpu_scale);
+	}
 #endif /* CONFIG_HMP_FREQUENCY_INVARIANT_SCALE */
 	sa->runnable_avg_period += delta;
 
 	return decayed;
+}
+
+/*
+ * EAS stage 1 accessors. Read-only: nothing in the scheduler consumes these
+ * yet, so they cannot change HMP behaviour.
+ */
+unsigned long sched_capacity_orig(int cpu)
+{
+	return arch_scale_cpu_capacity(cpu);
+}
+
+/* Capacity at the CPU's current frequency (orig scaled by cur/max freq). */
+unsigned long sched_capacity_curr(int cpu)
+{
+	unsigned long cap = arch_scale_cpu_capacity(cpu);
+
+#ifdef CONFIG_HMP_FREQUENCY_INVARIANT_SCALE
+	if (hmp_data.freqinvar_load_scale_enabled)
+		cap = (cap * freq_scale[cpu].curr_scale) >> SCHED_FREQSCALE_SHIFT;
+#endif
+	return cap;
+}
+
+/* CPU utilization on a 0..capacity_orig scale, from the runqueue's own average. */
+unsigned long sched_cpu_util(int cpu)
+{
+	struct sched_avg *sa = &cpu_rq(cpu)->avg;
+	unsigned long util;
+
+	util = ((u64)sa->util_avg_sum << SCHED_POWER_SHIFT) /
+	       (sa->runnable_avg_period + 1);
+	return min(util, arch_scale_cpu_capacity(cpu));
+}
+
+/* Task utilization on a CPU-invariant 0..1024 scale. */
+unsigned long sched_task_util(struct task_struct *p)
+{
+	return p->se.avg.util_avg_contrib;
 }
 
 /* Synchronize an entity's decay with its parenting cfs_rq.*/
@@ -1481,8 +1543,10 @@ static inline u64 __synchronize_entity_decay(struct sched_entity *se)
 	u64 decays = atomic64_read(&cfs_rq->decay_counter);
 
 	decays -= se->avg.decay_count;
-	if (decays)
+	if (decays) {
 		se->avg.load_avg_contrib = decay_load(se->avg.load_avg_contrib, decays);
+		se->avg.util_avg_contrib = decay_load(se->avg.util_avg_contrib, decays);
+	}
 	se->avg.decay_count = 0;
 	return decays;
 }
@@ -1652,6 +1716,11 @@ static inline void __update_task_entity_contrib(struct sched_entity *se)
 	contrib = se->avg.runnable_avg_sum * scale_load_down(NICE_0_LOAD);
 	contrib /= (se->avg.runnable_avg_period + 1);
 	se->avg.load_avg_ratio = scale_load(contrib);
+	/* utilization: capacity/frequency-invariant running fraction, 0..1024 */
+	se->avg.util_avg_contrib = ((u64)se->avg.util_avg_sum << SCHED_POWER_SHIFT) /
+				   (se->avg.runnable_avg_period + 1);
+	if (se->avg.util_avg_contrib > SCHED_POWER_SCALE)
+		se->avg.util_avg_contrib = SCHED_POWER_SCALE;
 #ifdef CONFIG_SCHED_HMP
 	if (!hmp_cpu_is_fastest(cpu_of(se->cfs_rq->rq)) &&
 		se->avg.load_avg_ratio > hmp_up_threshold)

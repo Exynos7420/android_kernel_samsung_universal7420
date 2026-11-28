@@ -1402,3 +1402,12 @@ static inline u64 irq_time_read(int cpu)
 }
 #endif /* CONFIG_64BIT */
 #endif /* CONFIG_IRQ_TIME_ACCOUNTING */
+
+#ifdef CONFIG_SMP
+/* EAS stage 1 accessors, defined in fair.c */
+extern unsigned long sched_capacity_orig(int cpu);
+extern unsigned long sched_capacity_curr(int cpu);
+extern unsigned long sched_cpu_util(int cpu);
+extern unsigned long sched_task_util(struct task_struct *p);
+#endif
+

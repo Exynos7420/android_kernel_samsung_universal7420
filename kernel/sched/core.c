@@ -1752,6 +1752,8 @@ static void __sched_fork(struct task_struct *p)
 #else
 	p->se.avg.runnable_avg_period = 0;
 	p->se.avg.runnable_avg_sum = 0;
+	p->se.avg.util_avg_sum = 0;
+	p->se.avg.util_avg_contrib = 0;
 #endif
 #endif
 #ifdef CONFIG_SCHEDSTATS
@@ -5251,6 +5253,8 @@ void __cpuinit init_idle(struct task_struct *idle, int cpu)
 #ifdef CONFIG_SCHED_HMP
 	idle->se.avg.runnable_avg_period = 0;
 	idle->se.avg.runnable_avg_sum = 0;
+	idle->se.avg.util_avg_sum = 0;
+	idle->se.avg.util_avg_contrib = 0;
 #endif
 	idle->state = TASK_RUNNING;
 	idle->se.exec_start = sched_clock();
