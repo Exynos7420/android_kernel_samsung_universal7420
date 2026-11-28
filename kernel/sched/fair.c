@@ -3795,6 +3795,23 @@ static inline bool task_fits_max(struct task_struct *p, int cpu)
 	return __task_fits(p, cpu, 0);
 }
 
+/* Diagnostic: energy change if util_delta moves from src to dst (see sched_debug). */
+int eas_debug_energy_diff(int src, int dst, int util)
+{
+	struct energy_env eenv = {
+		.util_delta	= util,
+		.src_cpu	= src,
+		.dst_cpu	= dst,
+	};
+	int ret;
+
+	rcu_read_lock();
+	ret = energy_diff(&eenv);
+	rcu_read_unlock();
+
+	return ret;
+}
+
 static int wake_affine(struct sched_domain *sd, struct task_struct *p, int sync)
 {
 	s64 this_load, load;
