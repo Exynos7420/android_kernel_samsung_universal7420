@@ -3743,6 +3743,57 @@ static int energy_diff(struct energy_env *eenv)
 	return energy_after-energy_before;
 }
 
+/*
+ * EAS placement helpers (original code). Upstream EAS gets these from later
+ * patches (rd->max_cpu_capacity, the over-utilization "tipping point" flag,
+ * cpu_capacity) that are not backported; this is the minimal 3.10 version
+ * built on the Stage 1 signals.
+ */
+/* ~20% headroom: a cpu is over-utilized above ~80% of its capacity */
+static unsigned long capacity_margin = 1280;
+
+/* Capacity available to CFS: capacity_orig reduced by RT pressure (power_of) */
+static inline unsigned long capacity_of(int cpu)
+{
+	return (capacity_orig_of(cpu) * power_of(cpu)) >> SCHED_CAPACITY_SHIFT;
+}
+
+static inline bool cpu_overutilized(int cpu)
+{
+	return (capacity_of(cpu) * SCHED_CAPACITY_SCALE) <
+	       (cpu_util(cpu) * capacity_margin);
+}
+
+/* True if any cpu is above the tipping point: EAS then steps aside. */
+static bool system_overutilized(void)
+{
+	int cpu;
+
+	for_each_online_cpu(cpu)
+		if (cpu_overutilized(cpu))
+			return true;
+	return false;
+}
+
+static inline bool __task_fits(struct task_struct *p, int cpu, int util)
+{
+	util += task_util(p);
+
+	return (capacity_of(cpu) * SCHED_CAPACITY_SCALE) >
+	       (util * capacity_margin);
+}
+
+static inline bool task_fits_max(struct task_struct *p, int cpu)
+{
+	unsigned long capacity = capacity_orig_of(cpu);
+
+	/* Stage 1 normalises the most capable cpu to SCHED_CAPACITY_SCALE */
+	if (capacity >= SCHED_CAPACITY_SCALE)
+		return true;
+
+	return __task_fits(p, cpu, 0);
+}
+
 static int wake_affine(struct sched_domain *sd, struct task_struct *p, int sync)
 {
 	s64 this_load, load;
