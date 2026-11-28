@@ -785,6 +785,15 @@ static int sugov_limits(struct cpufreq_policy *policy)
 {
 	struct sugov_policy *sg_policy = policy->governor_data;
 
+	/*
+	 * 3.10: __cpufreq_set_policy() drops the policy lock around
+	 * POLICY_EXIT while policy->governor still points at us, so a limits
+	 * update (e.g. thermal) can arrive after STOP when governor_data is
+	 * already gone. Ignore it, the next governor START applies the limits.
+	 */
+	if (!sg_policy || !policy->governor_enabled)
+		return 0;
+
 	if (!policy->fast_switch_enabled) {
 		mutex_lock(&sg_policy->work_lock);
 		cpufreq_policy_apply_limits(policy);
