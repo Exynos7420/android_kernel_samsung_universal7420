@@ -62,20 +62,22 @@ struct gov_data {
 	unsigned int requested_freq;
 };
 
-static void cpufreq_sched_try_driver_target(struct cpufreq_policy *policy,
+/* Returns false if the policy lock was busy and the request was not applied. */
+static bool cpufreq_sched_try_driver_target(struct cpufreq_policy *policy,
 					    unsigned int freq)
 {
 	struct gov_data *gd = policy->governor_data;
 
 	/* avoid race with cpufreq_sched_stop */
 	if (!cpufreq_policy_trylock_write(policy))
-		return;
+		return false;
 
 	__cpufreq_driver_target(policy, freq, CPUFREQ_RELATION_L);
 
 	gd->up_throttle = ktime_add_ns(ktime_get(), gd->up_throttle_nsec);
 	gd->down_throttle = ktime_add_ns(ktime_get(), gd->down_throttle_nsec);
 	cpufreq_policy_unlock_write(policy);
+	return true;
 }
 
 static bool finish_last_request(struct gov_data *gd, unsigned int cur_freq)
@@ -143,8 +145,17 @@ static int cpufreq_sched_thread(void *data)
 			 */
 			if (finish_last_request(gd, policy->cur))
 				continue;
-			last_request = new_request;
-			cpufreq_sched_try_driver_target(policy, new_request);
+			/*
+			 * Only consider the request done once it was applied. If
+			 * the policy lock was busy (3.10 drivers take it often),
+			 * retry shortly instead of silently dropping the request.
+			 * kthread_should_stop() ends the loop if the governor is
+			 * being stopped.
+			 */
+			if (cpufreq_sched_try_driver_target(policy, new_request))
+				last_request = new_request;
+			else
+				usleep_range(200, 400);
 		}
 	} while (!kthread_should_stop());
 
