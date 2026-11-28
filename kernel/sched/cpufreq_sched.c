@@ -67,12 +67,18 @@ static bool cpufreq_sched_try_driver_target(struct cpufreq_policy *policy,
 					    unsigned int freq)
 {
 	struct gov_data *gd = policy->governor_data;
+	int ret;
 
 	/* avoid race with cpufreq_sched_stop */
-	if (!cpufreq_policy_trylock_write(policy))
+	if (!cpufreq_policy_trylock_write(policy)) {
+		trace_printk("cpufreq_sched: policy lock busy, will retry %u\n", freq);
 		return false;
+	}
 
-	__cpufreq_driver_target(policy, freq, CPUFREQ_RELATION_L);
+	ret = __cpufreq_driver_target(policy, freq, CPUFREQ_RELATION_L);
+	if (ret)
+		trace_printk("cpufreq_sched: driver_target(%u) returned %d (cur %u max %u)\n",
+			     freq, ret, policy->cur, policy->max);
 
 	gd->up_throttle = ktime_add_ns(ktime_get(), gd->up_throttle_nsec);
 	gd->down_throttle = ktime_add_ns(ktime_get(), gd->down_throttle_nsec);
