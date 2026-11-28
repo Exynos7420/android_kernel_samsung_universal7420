@@ -127,10 +127,10 @@ static void tzdev_migrate_threads(int cpu)
 		pr_notice("Migrate thread pid = %d to cpu = %d\n", thread->pid, cpu);
 		/* We shouldn't fail here because of we wrap this code by
 		 * get_online_cpus() / put_online_cpus() */
-		BUG_ON(set_cpus_allowed(thread, next_cpumask));
+		BUG_ON(set_cpus_allowed_ptr(thread, &next_cpumask));
 		put_task_struct(thread);
 	}
-	BUG_ON(set_cpus_allowed(current, next_cpumask));
+	BUG_ON(set_cpus_allowed_ptr(current, &next_cpumask));
 }
 
 static int tzdev_cpu_callback(struct notifier_block *nfb,

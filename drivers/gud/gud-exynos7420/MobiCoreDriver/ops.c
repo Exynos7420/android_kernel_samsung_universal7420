@@ -143,7 +143,7 @@ int mc_fastcall_init(struct mc_context *context)
 	wake_up_process(fastcall_thread);
 
 	/* this thread MUST run on CPU 0 at startup */
-	set_cpus_allowed(fastcall_thread, CPU_MASK_CPU0);
+	set_cpus_allowed_ptr(fastcall_thread, cpumask_of(0));
 #ifdef TBASE_CORE_SWITCHER
 	register_cpu_notifier(&mobicore_cpu_notifer);
 #endif
@@ -267,7 +267,7 @@ static void fastcall_work_func(struct work_struct *work)
 			cpumask_clear(&cpu);
 			cpumask_set_cpu(active_cpu, &cpu);
 #ifdef MC_FASTCALL_WORKER_THREAD
-			set_cpus_allowed(fastcall_thread, cpu);
+			set_cpus_allowed_ptr(fastcall_thread, &cpu);
 #endif
 		} else {
 			dev_info(mcd, "CoreSwap failed %d -> %d\n",
