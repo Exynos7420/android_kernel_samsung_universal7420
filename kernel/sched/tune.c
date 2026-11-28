@@ -352,6 +352,7 @@ static int schedtune_can_attach(struct cgroup_subsys_state *css,
 			  struct cgroup_taskset *tset)
 {
 	struct task_struct *task;
+	struct cgroup_subsys_state *dst_css;
 	struct boost_groups *bg;
 	unsigned long irq_flags;
 	unsigned int cpu;
@@ -363,7 +364,7 @@ static int schedtune_can_attach(struct cgroup_subsys_state *css,
 	if (!unlikely(schedtune_initialized))
 		return 0;
 
-	cgroup_taskset_for_each(task, tset) {
+	cgroup_taskset_for_each(task, dst_css, tset) {
 
 		/*
 		 * Lock the CPU's RQ the task is enqueued to avoid race
@@ -774,8 +775,12 @@ schedtune_add_cluster_nrg(
 
 	/* Get Cluster energy using EM data for the first CPU */
 	cluster_cpus = sched_group_cpus(sg);
-	snprintf(str, 32, "CLUSTER[%*pbl]",
-		 cpumask_pr_args(cluster_cpus));
+	{
+		char cpus[24];
+
+		cpulist_scnprintf(cpus, sizeof(cpus), cluster_cpus);
+		snprintf(str, 32, "CLUSTER[%s]", cpus);
+	}
 
 	min_pwr = sg->sge->idle_states[sg->sge->nr_idle_states - 1].power;
 	max_pwr = sg->sge->cap_states[sg->sge->nr_cap_states - 1].power;

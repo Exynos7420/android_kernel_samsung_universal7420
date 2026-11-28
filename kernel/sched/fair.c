@@ -1531,6 +1531,14 @@ unsigned long sched_cpu_util(int cpu)
 	return min(util, arch_scale_cpu_capacity(cpu));
 }
 
+static inline unsigned long boosted_cpu_util(int cpu);
+
+/* CPU utilization plus the SchedTune boost margin (what sched-freq/schedutil should follow). */
+unsigned long sched_boosted_cpu_util(int cpu)
+{
+	return boosted_cpu_util(cpu);
+}
+
 /* Task utilization on a CPU-invariant 0..1024 scale. */
 unsigned long sched_task_util(struct task_struct *p)
 {
@@ -4002,6 +4010,7 @@ int eas_debug_energy_diff(int src, int dst, int util)
 		.util_delta	= util,
 		.src_cpu	= src,
 		.dst_cpu	= dst,
+		.task		= current,
 	};
 	int ret;
 
