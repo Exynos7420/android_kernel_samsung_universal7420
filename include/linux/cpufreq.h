@@ -216,6 +216,8 @@ extern int __cpufreq_driver_target(struct cpufreq_policy *policy,
 				   unsigned int relation);
 
 bool cpufreq_driver_is_slow(void);
+bool cpufreq_policy_trylock_write(struct cpufreq_policy *policy);
+void cpufreq_policy_unlock_write(struct cpufreq_policy *policy);
 
 extern int __cpufreq_driver_getavg(struct cpufreq_policy *policy,
 				   unsigned int cpu);

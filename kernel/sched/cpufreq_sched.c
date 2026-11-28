@@ -13,6 +13,7 @@
 #include <linux/irq_work.h>
 #include <linux/delay.h>
 #include <linux/string.h>
+#include <linux/slab.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/cpufreq_sched.h>
@@ -47,8 +48,9 @@ DEFINE_PER_CPU(struct sched_capacity_reqs, cpu_sched_capacity_reqs);
  * the CPUFREQ_GOV_START condition and a pointer to it exists in the gov_data
  * member of struct cpufreq_policy.
  *
- * Readers of this data must call down_read(policy->rwsem). Writers must
- * call down_write(policy->rwsem).
+ * Readers of this data must hold the policy read lock. Writers must hold the
+ * policy write lock (3.10: per-cpu cpu_policy_rwsem, see
+ * cpufreq_policy_trylock_write()).
  */
 struct gov_data {
 	ktime_t up_throttle;
@@ -66,14 +68,14 @@ static void cpufreq_sched_try_driver_target(struct cpufreq_policy *policy,
 	struct gov_data *gd = policy->governor_data;
 
 	/* avoid race with cpufreq_sched_stop */
-	if (!down_write_trylock(&policy->rwsem))
+	if (!cpufreq_policy_trylock_write(policy))
 		return;
 
 	__cpufreq_driver_target(policy, freq, CPUFREQ_RELATION_L);
 
 	gd->up_throttle = ktime_add_ns(ktime_get(), gd->up_throttle_nsec);
 	gd->down_throttle = ktime_add_ns(ktime_get(), gd->down_throttle_nsec);
-	up_write(&policy->rwsem);
+	cpufreq_policy_unlock_write(policy);
 }
 
 static bool finish_last_request(struct gov_data *gd, unsigned int cur_freq)
@@ -164,6 +166,7 @@ static void update_fdomain_capacity_request(int cpu)
 {
 	unsigned int freq_new, index_new, cpu_tmp;
 	struct cpufreq_policy *policy;
+	struct cpufreq_frequency_table *table;
 	struct gov_data *gd;
 	unsigned long capacity = 0;
 
@@ -195,11 +198,15 @@ static void update_fdomain_capacity_request(int cpu)
 
 	/* Convert the new maximum capacity request into a cpu frequency */
 	freq_new = capacity * policy->max >> SCHED_CAPACITY_SHIFT;
-	if (cpufreq_frequency_table_target(policy, policy->freq_table,
+	/* 3.10 has no policy->freq_table; the table is looked up per cpu */
+	table = cpufreq_frequency_get_table(policy->cpu);
+	if (!table)
+		goto out;
+	if (cpufreq_frequency_table_target(policy, table,
 					   freq_new, CPUFREQ_RELATION_L,
 					   &index_new))
 		goto out;
-	freq_new = policy->freq_table[index_new].frequency;
+	freq_new = table[index_new].frequency;
 
 	if (freq_new > policy->max)
 		freq_new = policy->max;

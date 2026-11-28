@@ -96,6 +96,28 @@ static void unlock_policy_rwsem_##mode(int cpu)				\
 unlock_policy_rwsem(read, cpu);
 unlock_policy_rwsem(write, cpu);
 
+/*
+ * Non-sleeping write lock for in-kernel users that must not block on the
+ * policy lock (the 'sched' governor, which could otherwise deadlock against
+ * CPUFREQ_GOV_STOP). 3.10 keeps this lock per cpu; mainline moved it into
+ * struct cpufreq_policy (policy->rwsem) in 3.13.
+ */
+bool cpufreq_policy_trylock_write(struct cpufreq_policy *policy)
+{
+	int policy_cpu = per_cpu(cpufreq_policy_cpu, policy->cpu);
+
+	if (policy_cpu == -1)
+		return false;
+	return down_write_trylock(&per_cpu(cpu_policy_rwsem, policy_cpu));
+}
+EXPORT_SYMBOL_GPL(cpufreq_policy_trylock_write);
+
+void cpufreq_policy_unlock_write(struct cpufreq_policy *policy)
+{
+	unlock_policy_rwsem_write(policy->cpu);
+}
+EXPORT_SYMBOL_GPL(cpufreq_policy_unlock_write);
+
 /* internal prototypes */
 static int __cpufreq_governor(struct cpufreq_policy *policy,
 		unsigned int event);
