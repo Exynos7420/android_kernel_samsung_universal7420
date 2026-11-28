@@ -5372,6 +5372,59 @@ atomic_long_t eas_no_sd_ea = ATOMIC_LONG_INIT(0);	/* no energy-aware domain on p
 atomic_long_t eas_moved = ATOMIC_LONG_INIT(0);		/* energy model moved the task */
 atomic_long_t eas_kept = ATOMIC_LONG_INIT(0);		/* energy model kept the task */
 
+#ifdef CONFIG_CGROUP_SCHEDTUNE
+/*
+ * Latency-first CPU selection for tasks in a schedtune group with
+ * prefer_idle set (top-app on Android). Backported in spirit from Android's
+ * find_best_target() case A: take the first idle CPU on which the (boosted)
+ * task fits, exploring the highest CPU ids (the big cluster) first, else the
+ * non-idle CPU with the most spare capacity that already runs at a high
+ * enough OPP, else the least loaded one that still fits.
+ */
+static int find_idle_target(struct task_struct *p)
+{
+	unsigned long min_util = boosted_task_util(p);
+	unsigned long max_spare = 0;
+	int spare_cpu = -1, active_cpu = -1;
+	unsigned long best_active_util = ULONG_MAX;
+	int i;
+
+	for (i = nr_cpu_ids - 1; i >= 0; i--) {
+		unsigned long capacity_orig, capacity_curr, new_util;
+
+		if (!cpu_online(i) || !cpumask_test_cpu(i, tsk_cpus_allowed(p)))
+			continue;
+
+		capacity_orig = capacity_orig_of(i);
+		capacity_curr = capacity_curr_of(i);
+
+		/* p's blocked utilization may still count on its previous cpu */
+		new_util = max(min_util, cpu_util(i) + task_util(p));
+		if (new_util > capacity_orig)
+			continue;
+
+		if (idle_cpu(i))
+			return i;
+
+		if (capacity_curr > new_util &&
+		    capacity_orig - new_util > max_spare) {
+			max_spare = capacity_orig - new_util;
+			spare_cpu = i;
+			continue;
+		}
+		if (spare_cpu != -1)
+			continue;
+
+		if (new_util < best_active_util) {
+			best_active_util = new_util;
+			active_cpu = i;
+		}
+	}
+
+	return spare_cpu >= 0 ? spare_cpu : active_cpu;
+}
+#endif /* CONFIG_CGROUP_SCHEDTUNE */
+
 static int energy_aware_wake_cpu(struct task_struct *p, int target)
 {
 	struct sched_domain *sd;
@@ -5385,6 +5438,15 @@ static int energy_aware_wake_cpu(struct task_struct *p, int target)
 
 	if (!sd)
 		return target;
+
+#ifdef CONFIG_CGROUP_SCHEDTUNE
+	if (schedtune_prefer_idle(p) > 0) {
+		int idle_target = find_idle_target(p);
+
+		if (idle_target >= 0)
+			return idle_target;
+	}
+#endif
 
 	sg = sd->groups;
 	sg_target = sg;
