@@ -627,89 +627,87 @@ static void __init reset_cpu_power(void)
 }
 
 /*
- * EAS energy model for the Exynos 7420 (ESTIMATED, not measured).
+ * EAS energy model for the Exynos 7420, from measurements on a zeroflte (2026-11-30).
  *
- * Frequencies are the real OPP lists of the two clusters (A53: 300-1500 MHz,
- * A57: 600-2100 MHz after the undervolt pass removed the steps that needed the same
- * voltage as the step above; the rows are still estimates until measured). Capacity is capacity_orig scaled by frequency. Power per
- * core is dynamic P = K * f * V^2 plus a leakage term scaling with V^2, with
- * an assumed linear voltage curve (A53 0.85-1.15 V, A57 0.90-1.30 V). The
- * calibration targets ~320+25 mW per A53 core at 1.5 GHz and ~1900+300 mW per
- * A57 core at 2.1 GHz, so that at equal capacity the A53 is cheaper, as on the
- * real hardware. The shared (cluster) tables model L2/uncore power as 15% of
- * the core power at the same OPP. Units are mW. Replace with measured numbers
- * when available.
+ * Frequencies are the OPPs left after the undervolt pass (A53: 300-1500 MHz, A57: 600-2100 MHz).
+ * Capacity is capacity_orig scaled by frequency. Power comes from the battery gauge (median of 1 Hz
+ * microamp samples, screen off, Doze forced, phone unplugged, idle baseline of the whole phone about
+ * 240 mW) with 1 and 4 busy cores at five frequencies per cluster. A regression of
+ *   P = idle + n * (a*f*V^2 + b*V^2) + (c*f*V^2 + d*V^2)
+ * over the measured points (V = the undervolted per-OPP voltage, f in GHz, residual 25-55 mW) gives the
+ * per-core ("core" tables) and shared-cluster ("cluster" tables) power for every OPP. Units are mW.
+ * The idle-state powers are small, noisy guesses: the gauge cannot resolve them.
  */
 static struct capacity_state little_core_cap[] = {
-	{ .cap =   77, .power =   42 },
-	{ .cap =  103, .power =   60 },
-	{ .cap =  128, .power =   77 },
-	{ .cap =  154, .power =   95 },
-	{ .cap =  180, .power =  114 },
-	{ .cap =  205, .power =  136 },
-	{ .cap =  231, .power =  160 },
-	{ .cap =  257, .power =  185 },
-	{ .cap =  283, .power =  214 },
-	{ .cap =  308, .power =  242 },
-	{ .cap =  333, .power =  273 },
-	{ .cap =  359, .power =  308 },
-	{ .cap =  385, .power =  345 },
+	{ .cap =   77, .power =    9 },
+	{ .cap =  103, .power =   12 },
+	{ .cap =  128, .power =   17 },
+	{ .cap =  154, .power =   22 },
+	{ .cap =  180, .power =   26 },
+	{ .cap =  205, .power =   32 },
+	{ .cap =  231, .power =   38 },
+	{ .cap =  257, .power =   46 },
+	{ .cap =  283, .power =   58 },
+	{ .cap =  308, .power =   67 },
+	{ .cap =  333, .power =   77 },
+	{ .cap =  359, .power =   91 },
+	{ .cap =  385, .power =  107 },
 };
 
 static struct capacity_state little_cluster_cap[] = {
-	{ .cap =   77, .power =    7 },
-	{ .cap =  103, .power =    9 },
-	{ .cap =  128, .power =   11 },
-	{ .cap =  154, .power =   14 },
-	{ .cap =  180, .power =   17 },
-	{ .cap =  205, .power =   20 },
-	{ .cap =  231, .power =   24 },
-	{ .cap =  257, .power =   28 },
-	{ .cap =  283, .power =   32 },
-	{ .cap =  308, .power =   36 },
-	{ .cap =  333, .power =   41 },
-	{ .cap =  359, .power =   46 },
-	{ .cap =  385, .power =   52 },
+	{ .cap =   77, .power =   29 },
+	{ .cap =  103, .power =   30 },
+	{ .cap =  128, .power =   33 },
+	{ .cap =  154, .power =   35 },
+	{ .cap =  180, .power =   37 },
+	{ .cap =  205, .power =   39 },
+	{ .cap =  231, .power =   42 },
+	{ .cap =  257, .power =   45 },
+	{ .cap =  283, .power =   52 },
+	{ .cap =  308, .power =   55 },
+	{ .cap =  333, .power =   59 },
+	{ .cap =  359, .power =   64 },
+	{ .cap =  385, .power =   70 },
 };
 
 static struct capacity_state big_core_cap[] = {
-	{ .cap =  293, .power =  355 },
-	{ .cap =  390, .power =  491 },
-	{ .cap =  439, .power =  571 },
-	{ .cap =  488, .power =  659 },
-	{ .cap =  536, .power =  755 },
-	{ .cap =  585, .power =  858 },
-	{ .cap =  634, .power =  970 },
-	{ .cap =  731, .power = 1220 },
-	{ .cap =  780, .power = 1358 },
-	{ .cap =  831, .power = 1513 },
-	{ .cap =  878, .power = 1664 },
-	{ .cap =  925, .power = 1826 },
-	{ .cap =  975, .power = 2011 },
-	{ .cap = 1024, .power = 2200 },
+	{ .cap =  293, .power =   75 },
+	{ .cap =  390, .power =  108 },
+	{ .cap =  439, .power =  124 },
+	{ .cap =  488, .power =  146 },
+	{ .cap =  536, .power =  167 },
+	{ .cap =  585, .power =  196 },
+	{ .cap =  634, .power =  224 },
+	{ .cap =  731, .power =  287 },
+	{ .cap =  780, .power =  332 },
+	{ .cap =  831, .power =  383 },
+	{ .cap =  878, .power =  436 },
+	{ .cap =  925, .power =  501 },
+	{ .cap =  975, .power =  544 },
+	{ .cap = 1024, .power =  604 },
 };
 
 static struct capacity_state big_cluster_cap[] = {
-	{ .cap =  293, .power =   55 },
-	{ .cap =  390, .power =   74 },
-	{ .cap =  439, .power =   86 },
-	{ .cap =  488, .power =   99 },
-	{ .cap =  536, .power =  113 },
-	{ .cap =  585, .power =  129 },
-	{ .cap =  634, .power =  146 },
-	{ .cap =  731, .power =  183 },
-	{ .cap =  780, .power =  204 },
-	{ .cap =  831, .power =  227 },
-	{ .cap =  878, .power =  250 },
-	{ .cap =  925, .power =  274 },
-	{ .cap =  975, .power =  302 },
-	{ .cap = 1024, .power =  330 },
+	{ .cap =  293, .power =   49 },
+	{ .cap =  390, .power =   71 },
+	{ .cap =  439, .power =   82 },
+	{ .cap =  488, .power =   97 },
+	{ .cap =  536, .power =  110 },
+	{ .cap =  585, .power =  130 },
+	{ .cap =  634, .power =  148 },
+	{ .cap =  731, .power =  190 },
+	{ .cap =  780, .power =  220 },
+	{ .cap =  831, .power =  253 },
+	{ .cap =  878, .power =  288 },
+	{ .cap =  925, .power =  332 },
+	{ .cap =  975, .power =  360 },
+	{ .cap = 1024, .power =  400 },
 };
 
-static struct idle_state little_core_idle[]    = { { .power =   8 } };
-static struct idle_state little_cluster_idle[] = { { .power =  15 } };
-static struct idle_state big_core_idle[]       = { { .power =  40 } };
-static struct idle_state big_cluster_idle[]    = { { .power =  60 } };
+static struct idle_state little_core_idle[]    = { { .power =   3 } };
+static struct idle_state little_cluster_idle[] = { { .power =  5 } };
+static struct idle_state big_core_idle[]       = { { .power =  12 } };
+static struct idle_state big_cluster_idle[]    = { { .power =  18 } };
 
 #define SGE(n, caps, idles) \
 static const struct sched_group_energy n = { \
