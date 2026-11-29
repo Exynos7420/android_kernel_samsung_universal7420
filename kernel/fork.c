@@ -1145,7 +1145,7 @@ static void copy_flags(unsigned long clone_flags, struct task_struct *p)
 {
 	unsigned long new_flags = p->flags;
 
-	new_flags &= ~(PF_SUPERPRIV | PF_WQ_WORKER | PF_MEMSTALL);
+	new_flags &= ~(PF_SUPERPRIV | PF_WQ_WORKER);
 	new_flags |= PF_FORKNOEXEC;
 	p->flags = new_flags;
 }
@@ -1474,6 +1474,7 @@ static struct task_struct *copy_process(unsigned long clone_flags,
 
 #ifdef CONFIG_PSI
 	p->psi_flags = 0;
+	p->in_memstall = 0;
 #endif
 
 	task_io_accounting_init(&p->ioac);

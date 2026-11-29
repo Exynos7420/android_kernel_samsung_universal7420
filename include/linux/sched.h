@@ -1292,6 +1292,17 @@ struct task_struct {
 
 	unsigned :0; /* force alignment to the next boundary */
 
+#ifdef CONFIG_PSI
+	/*
+	 * Stalled due to lack of memory. Only ever written by the task
+	 * itself (psi_memstall_enter/leave, under the rq lock); kept out of
+	 * tsk->flags, whose bits are also modified by other tasks (freezer,
+	 * ptrace), and out of the word shared with sched_* bits that other
+	 * CPUs modify under pi_lock.
+	 */
+	unsigned in_memstall:1;
+#endif
+
 #ifdef CONFIG_CGROUPS
 	/* disallow userland-initiated cgroup migration */
 	unsigned no_cgroup_migration:1;
@@ -1844,7 +1855,6 @@ extern int task_free_unregister(struct notifier_block *n);
 #define PF_MCE_EARLY    0x08000000      /* Early kill for mce process policy */
 #define PF_MEMPOLICY	0x10000000	/* Non-default NUMA mempolicy */
 #define PF_MUTEX_TESTER	0x20000000	/* Thread belongs to the rt mutex tester */
-#define PF_MEMSTALL	0x20000000	/* Stalled due to lack of memory; shares the bit with PF_MUTEX_TESTER (RT_MUTEX_TESTER depends on !PSI) */
 #define PF_FREEZER_SKIP	0x40000000	/* Freezer should not count it as freezable */
 #define PF_SUSPEND_TASK 0x80000000      /* this thread called freeze_processes and should not be frozen */
 
