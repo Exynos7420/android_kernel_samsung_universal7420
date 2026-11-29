@@ -198,6 +198,19 @@ psi_calc_load_n(unsigned long load, unsigned long exp,
 }
 
 DEFINE_STATIC_KEY_FALSE(psi_disabled);
+#ifdef CONFIG_CGROUPS
+/*
+ * Per-cgroup (cgroup2 / default hierarchy) accounting is off until the first
+ * non-root default hierarchy cgroup is created (psi_cgroup_alloc()). Before
+ * that no task can be in such a group, so skipping the cgroup walk in
+ * iterate_groups() and the rq-locked state hand-over in cgroup_move_task()
+ * changes nothing; it keeps the (common on Android) cgroup v1-only case free
+ * of both. Never turned off again. (A plain flag rather than a static key:
+ * enabling a jump label means patching text under stop_machine, which we do
+ * not want to do from cgroup_create() under cgroup_mutex.)
+ */
+static bool psi_cgroups_enabled __read_mostly;
+#endif
 
 #ifdef CONFIG_PSI_DEFAULT_DISABLED
 static bool psi_enable;
@@ -779,6 +792,13 @@ static struct psi_group *iterate_groups(struct task_struct *task, void **iter)
 #ifdef CONFIG_CGROUPS
 	struct cgroup *cgroup = NULL;
 
+	if (likely(!ACCESS_ONCE(psi_cgroups_enabled))) {
+		if (*iter)
+			return NULL;
+		*iter = &psi_system;
+		return &psi_system;
+	}
+
 	if (!*iter)
 		cgroup = task->cgroups->dfl_cgrp;
 	else if (*iter == &psi_system)
@@ -929,6 +949,15 @@ int psi_cgroup_alloc(struct cgroup *cgroup)
 	if (!cgroup->psi.pcpu)
 		return -ENOMEM;
 	group_init(&cgroup->psi);
+	/*
+	 * Nobody can be in the new group yet; tasks only enter it through
+	 * cgroup_move_task(), which from now on does the full hand-over.
+	 * Readers that still see the key off only miss groups that cannot
+	 * contain tasks, and every later psi_task_change() of a task that
+	 * moved in is ordered after this by the rq lock cgroup_move_task()
+	 * takes.
+	 */
+	ACCESS_ONCE(psi_cgroups_enabled) = true;
 	return 0;
 }
 
@@ -961,10 +990,13 @@ void cgroup_move_task(struct task_struct *task, struct css_set *to)
 	unsigned long rf;
 	struct rq *rq;
 
-	if (static_branch_likely(&psi_disabled)) {
+	if (static_branch_likely(&psi_disabled) ||
+	    !ACCESS_ONCE(psi_cgroups_enabled)) {
 		/*
 		 * Lame to do this here, but the scheduler cannot be locked
 		 * from the outside, so we move cgroups from inside sched/.
+		 * No default hierarchy group exists (or PSI is off): there is
+		 * no per-group state to hand over, skip the rq lock.
 		 */
 		rcu_assign_pointer(task->cgroups, to);
 		return;
