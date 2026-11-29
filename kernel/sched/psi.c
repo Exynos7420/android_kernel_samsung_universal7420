@@ -818,6 +818,22 @@ static struct psi_group *iterate_groups(struct task_struct *task, void **iter)
 	return &psi_system;
 }
 
+/*
+ * 3.10 compat: tasks change state long before init_workqueues() runs
+ * (sched_init(), fork_init(), early boot), and system_wq is still NULL then.
+ * schedule_delayed_work() would arm the timer with dwork->wq == NULL, and
+ * delayed_work_timer_fn() would later crash in __queue_work().  Mainline
+ * creates system_wq in workqueue_init_early() before the first task wakeup;
+ * 3.10 does it in an early_initcall.  The clock simply is not started until
+ * the workqueues exist; the next task change after that starts it.
+ */
+static void psi_wake_clock(struct psi_group *group)
+{
+	if (unlikely(!system_wq))
+		return;
+	schedule_delayed_work(&group->avgs_work, PSI_FREQ);
+}
+
 void psi_task_change(struct task_struct *task, int clear, int set)
 {
 	int cpu = task_cpu(task);
@@ -858,7 +874,7 @@ void psi_task_change(struct task_struct *task, int clear, int set)
 			psi_schedule_poll_work(group, 1);
 
 		if (wake_clock && !delayed_work_pending(&group->avgs_work))
-			schedule_delayed_work(&group->avgs_work, PSI_FREQ);
+			psi_wake_clock(group);
 	}
 }
 
