@@ -4192,7 +4192,26 @@ static inline unsigned long
 boosted_cpu_util(int cpu)
 {
 	unsigned long util = cpu_util(cpu);
-	long margin = schedtune_cpu_margin(util, cpu);
+	unsigned long cap = capacity_orig_of(cpu);
+	long margin;
+
+	/*
+	 * This value feeds the frequency governors. The boost margin is defined
+	 * on the 0..1024 scale of the most capable cpu, so applying it as is to
+	 * a little cpu (capacity 385) added up to 1024*boost/100 on top of a
+	 * 385 scale: a top-app boost of 30 asked for the maximum OPP whenever a
+	 * boosted task was queued there. Express the margin relative to the
+	 * capacity of this cpu: a boost of B% moves the request B% of the way
+	 * from the current utilization to this cpu's own capacity.
+	 */
+	if (cap && cap < SCHED_CAPACITY_SCALE) {
+		unsigned long norm = min(util, cap) * SCHED_CAPACITY_SCALE / cap;
+
+		margin = schedtune_cpu_margin(norm, cpu);
+		margin = margin * cap >> SCHED_CAPACITY_SHIFT;
+	} else {
+		margin = schedtune_cpu_margin(util, cpu);
+	}
 
 	return util + margin;
 }
