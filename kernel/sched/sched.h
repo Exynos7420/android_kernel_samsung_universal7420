@@ -259,6 +259,8 @@ struct cfs_rq {
 	 * the FAIR_GROUP_SCHED case).
 	 */
 	u64 runnable_load_avg, blocked_load_avg;
+	/* sum of the util_est of the tasks enqueued on this rq (root cfs_rq only) */
+	unsigned int util_est_enqueued;
 	atomic64_t decay_counter, removed_load;
 	u64 last_decay;
 #endif /* CONFIG_FAIR_GROUP_SCHED */

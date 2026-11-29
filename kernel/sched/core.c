@@ -1755,6 +1755,8 @@ static void __sched_fork(struct task_struct *p)
  */
 #if defined(CONFIG_SMP) && defined(CONFIG_FAIR_GROUP_SCHED)
 	p->se.avg.remainder = 0;
+	p->se.avg.util_est_enq = 0;
+	p->se.avg.util_est_ewma = 0;
 #ifdef CONFIG_SCHED_HMP
 	p->se.avg.hmp_last_up_migration = 0;
 	p->se.avg.hmp_last_down_migration = 0;

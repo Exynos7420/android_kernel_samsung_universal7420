@@ -1520,14 +1520,29 @@ unsigned long sched_capacity_curr(int cpu)
 	return cap;
 }
 
-/* CPU utilization on a 0..capacity_orig scale, from the runqueue's own average. */
+/* The estimated utilization of a task: what it typically needs when running. */
+static inline unsigned long _task_util_est(struct task_struct *p)
+{
+	return max(p->se.avg.util_est_ewma, p->se.avg.util_est_enq);
+}
+
+/*
+ * CPU utilization on a 0..capacity_orig scale, from the runqueue's own
+ * average. With UTIL_EST it is at least the summed estimated utilization of
+ * the tasks enqueued on the cpu, so a bursty task that just woke up counts at
+ * its typical size (frequency and placement react at enqueue, not after the
+ * PELT signal has climbed).
+ */
 unsigned long sched_cpu_util(int cpu)
 {
-	struct sched_avg *sa = &cpu_rq(cpu)->avg;
+	struct rq *rq = cpu_rq(cpu);
+	struct sched_avg *sa = &rq->avg;
 	unsigned long util;
 
 	util = ((u64)sa->util_avg_sum << SCHED_POWER_SHIFT) /
 	       (sa->runnable_avg_period + 1);
+	if (sched_feat(UTIL_EST))
+		util = max(util, (unsigned long)READ_ONCE(rq->cfs.util_est_enqueued));
 	return min(util, arch_scale_cpu_capacity(cpu));
 }
 
@@ -1542,7 +1557,11 @@ unsigned long sched_boosted_cpu_util(int cpu)
 /* Task utilization on a CPU-invariant 0..1024 scale. */
 unsigned long sched_task_util(struct task_struct *p)
 {
-	return p->se.avg.util_avg_contrib;
+	unsigned long util = p->se.avg.util_avg_contrib;
+
+	if (sched_feat(UTIL_EST))
+		util = max(util, _task_util_est(p));
+	return util;
 }
 
 /* Synchronize an entity's decay with its parenting cfs_rq.*/
@@ -3207,6 +3226,54 @@ static void update_capacity_of(int cpu)
 	set_cfs_cpu_capacity(cpu, true, req_cap);
 }
 
+#ifdef CONFIG_SMP
+static inline void util_est_enqueue(struct cfs_rq *cfs_rq, struct task_struct *p)
+{
+	if (!sched_feat(UTIL_EST))
+		return;
+	cfs_rq->util_est_enqueued += _task_util_est(p);
+}
+
+static inline void util_est_dequeue(struct cfs_rq *cfs_rq, struct task_struct *p)
+{
+	unsigned int est;
+
+	if (!sched_feat(UTIL_EST))
+		return;
+	est = _task_util_est(p);
+	cfs_rq->util_est_enqueued -= min_t(unsigned int, cfs_rq->util_est_enqueued, est);
+}
+
+/*
+ * At a sleep dequeue: remember the utilization the task had and update its
+ * EWMA (weight 1/4), ignoring changes below 1% of the capacity scale.
+ */
+static inline void util_est_update(struct task_struct *p, int task_sleep)
+{
+	long last_ewma_diff;
+	unsigned int ewma, enq;
+
+	if (!sched_feat(UTIL_EST) || !task_sleep)
+		return;
+
+	enq = p->se.avg.util_avg_contrib;
+	p->se.avg.util_est_enq = enq;
+	ewma = p->se.avg.util_est_ewma;
+	last_ewma_diff = (long)enq - (long)ewma;
+	if (abs(last_ewma_diff) < (SCHED_CAPACITY_SCALE / 100))
+		return;
+
+	ewma <<= 2;			/* UTIL_EST_WEIGHT_SHIFT */
+	ewma -= last_ewma_diff;
+	ewma >>= 2;
+	p->se.avg.util_est_ewma = ewma;
+}
+#else
+static inline void util_est_enqueue(struct cfs_rq *cfs_rq, struct task_struct *p) {}
+static inline void util_est_dequeue(struct cfs_rq *cfs_rq, struct task_struct *p) {}
+static inline void util_est_update(struct task_struct *p, int task_sleep) {}
+#endif
+
 static void
 enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
@@ -3222,6 +3289,9 @@ enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	 */
 	if (p->in_iowait)
 		cpufreq_update_this_cpu(rq, SCHED_CPUFREQ_IOWAIT);
+
+	/* account the task's estimated utilization before anything reads it */
+	util_est_enqueue(&rq->cfs, p);
 
 	for_each_sched_entity(se) {
 		if (se->on_rq)
@@ -3306,6 +3376,8 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	struct sched_entity *se = &p->se;
 	int task_sleep = flags & DEQUEUE_SLEEP;
 
+	util_est_dequeue(&rq->cfs, p);
+
 	for_each_sched_entity(se) {
 		cfs_rq = cfs_rq_of(se);
 		dequeue_entity(cfs_rq, se, flags);
@@ -3355,6 +3427,9 @@ static void dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 	 * selection of the OPP.
 	 */
 	schedtune_dequeue_task(p, cpu_of(rq));
+
+	/* the task's load contribution is up to date here: refresh its util_est */
+	util_est_update(p, task_sleep);
 
 	if (!se) {
 		dec_nr_running(rq);
