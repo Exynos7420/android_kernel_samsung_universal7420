@@ -1,8 +1,8 @@
 #ifndef _LINUX_PSI_TYPES_H
 #define _LINUX_PSI_TYPES_H
 
+#include <linux/kthread.h>
 #include <linux/seqlock.h>
-#include <linux/timer.h>
 #include <linux/mutex.h>
 #include <linux/workqueue.h>
 #include <linux/types.h>
@@ -145,14 +145,15 @@ struct psi_group {
 
 	/* Monitor work control */
 	atomic_t poll_scheduled;
+	struct kthread_worker __rcu *poll_kworker;
+	struct kthread_delayed_work poll_work;
 	/*
-	 * 3.10 has no delayed kthread_work: the monitor is a SCHED_FIFO
-	 * kthread (psimon) that is kicked by a timer.
+	 * Serializes creating and tearing down poll_kworker/poll_work.
+	 * Taken before trigger_lock. [3.10 backport: without it a trigger
+	 * create racing with the tail of a destroy would re-initialize
+	 * poll_work while the destroy is still cancelling it.]
 	 */
-	struct task_struct __rcu *poll_task;
-	struct timer_list poll_timer;
-	wait_queue_head_t poll_wq;
-	int poll_kick;
+	struct mutex poll_lifecycle;
 
 	/* Protects data used by the monitor */
 	struct mutex trigger_lock;

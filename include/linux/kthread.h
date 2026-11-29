@@ -2,7 +2,18 @@
 #define _LINUX_KTHREAD_H
 /* Simple interface for creating and stopping kernel threads without mess. */
 #include <linux/err.h>
-#include <linux/sched.h>
+#include <linux/list.h>
+#include <linux/spinlock.h>
+#include <linux/timer.h>
+#include <linux/wait.h>
+
+/*
+ * <linux/sched.h> includes psi_types.h which embeds a kthread_delayed_work,
+ * so this header must define its types before (and not need) sched.h; it is
+ * included at the end for the users that relied on it coming along.
+ */
+struct task_struct;
+struct cpumask;
 
 __printf(4, 5)
 struct task_struct *kthread_create_on_node(int (*threadfn)(void *data),
@@ -190,5 +201,8 @@ bool kthread_cancel_work_sync(struct kthread_work *work);
 bool kthread_cancel_delayed_work_sync(struct kthread_delayed_work *work);
 
 void kthread_destroy_worker(struct kthread_worker *worker);
+
+
+#include <linux/sched.h>
 
 #endif /* _LINUX_KTHREAD_H */
