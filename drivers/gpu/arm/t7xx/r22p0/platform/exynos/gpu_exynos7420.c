@@ -57,8 +57,6 @@ static gpu_dvfs_info gpu_dvfs_table_default[] = {
 	{420, 900000, 0, 78,  85, 1, 0, 1026000, 267000,  900000, 1800000},
 	{350, 900000, 0, 78,  85, 1, 0,  543000, 200000,       0, CPU_MAX},
 	{266, 900000, 0, 78,  85, 1, 0,  416000, 160000,       0, CPU_MAX},
-	/* 160 MHz: only reachable by lowering gpu_min_clock (default stays 266) */
-	{160, 900000, 0, 78,  85, 1, 0,  416000, 160000,       0, CPU_MAX},
 };
 
 static int mif_min_table[] = {

@@ -679,8 +679,6 @@ struct samsung_pll_rate_table table_g3d[] = {
 	{420000000U,	3, 105, 1, 0},
 	{350000000U,	6, 175, 1, 0},
 	{266000000U,	6, 133, 1, 0},
-	/* 160 MHz = 24 MHz * 80 / (3 * 2^2); VCO 640 MHz is inside the range used by the rows above */
-	{160000000U,	3, 80, 2, 0},
 	{0,		0, 0, 0, 0},
 };
 
