@@ -278,6 +278,9 @@ static int gpu_dvfs_update_asv_table(struct exynos_context *platform)
 		voltage = get_match_volt(ID_G3D, dvfs_table[i].clock*1000);
 		if (voltage > 0)
 			dvfs_table[i].voltage = voltage;
+		else if (i > 0)
+			/* no ASV row for this (lower) clock: a lower clock never needs more voltage than the next faster level */
+			dvfs_table[i].voltage = dvfs_table[i - 1].voltage;
 		GPU_LOG(DVFS_WARNING, DUMMY, 0u, 0u, "G3D %dKhz ASV is %duV\n", dvfs_table[i].clock*1000, dvfs_table[i].voltage);
 	}
 	return 0;
