@@ -361,7 +361,18 @@ static void __init set_volt_table_CA57(void)
 	max_support_idx_CA57 = L13;	/* 1.2 GHz */
 #endif
 
-	min_support_idx_CA57 = L23;	/* 200 MHz (table, PLL and voltage entries exist) */
+	/*
+	 * After undervolting, 200-500 MHz need the same voltage as 600 MHz, 700 MHz the same as 800 MHz and
+	 * 1400 MHz the same as 1500 MHz, so those steps only cost energy: take them out of the table (after the
+	 * ASV lookup above, which needs the real frequencies).
+	 */
+	exynos7420_freq_table_CA57[L11].frequency = CPUFREQ_ENTRY_INVALID;	/* 1400 */
+	exynos7420_freq_table_CA57[L18].frequency = CPUFREQ_ENTRY_INVALID;	/* 700 */
+	exynos7420_freq_table_CA57[L20].frequency = CPUFREQ_ENTRY_INVALID;	/* 500 */
+	exynos7420_freq_table_CA57[L21].frequency = CPUFREQ_ENTRY_INVALID;	/* 400 */
+	exynos7420_freq_table_CA57[L22].frequency = CPUFREQ_ENTRY_INVALID;	/* 300 */
+	exynos7420_freq_table_CA57[L23].frequency = CPUFREQ_ENTRY_INVALID;	/* 200 */
+	min_support_idx_CA57 = L19;	/* 600 MHz */
 
 	pr_info("CPUFREQ of CA57 max_freq : L%d %u khz\n", max_support_idx_CA57,
 		exynos7420_freq_table_CA57[max_support_idx_CA57].frequency);

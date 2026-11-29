@@ -629,9 +629,9 @@ static void __init reset_cpu_power(void)
 /*
  * EAS energy model for the Exynos 7420 (ESTIMATED, not measured).
  *
- * Frequencies are the real OPP lists of the two clusters (A53: 200-1500 MHz,
- * A57: 200-2100 MHz; the 200-700 MHz big and 200-300 MHz little rows are
- * provisional until measured). Capacity is capacity_orig scaled by frequency. Power per
+ * Frequencies are the real OPP lists of the two clusters (A53: 300-1500 MHz,
+ * A57: 600-2100 MHz after the undervolt pass removed the steps that needed the same
+ * voltage as the step above; the rows are still estimates until measured). Capacity is capacity_orig scaled by frequency. Power per
  * core is dynamic P = K * f * V^2 plus a leakage term scaling with V^2, with
  * an assumed linear voltage curve (A53 0.85-1.15 V, A57 0.90-1.30 V). The
  * calibration targets ~320+25 mW per A53 core at 1.5 GHz and ~1900+300 mW per
@@ -641,7 +641,6 @@ static void __init reset_cpu_power(void)
  * when available.
  */
 static struct capacity_state little_core_cap[] = {
-	{ .cap =   51, .power =   28 },
 	{ .cap =   77, .power =   42 },
 	{ .cap =  103, .power =   60 },
 	{ .cap =  128, .power =   77 },
@@ -658,7 +657,6 @@ static struct capacity_state little_core_cap[] = {
 };
 
 static struct capacity_state little_cluster_cap[] = {
-	{ .cap =   51, .power =    5 },
 	{ .cap =   77, .power =    7 },
 	{ .cap =  103, .power =    9 },
 	{ .cap =  128, .power =   11 },
@@ -675,19 +673,13 @@ static struct capacity_state little_cluster_cap[] = {
 };
 
 static struct capacity_state big_core_cap[] = {
-	{ .cap =   98, .power =  125 },
-	{ .cap =  146, .power =  175 },
-	{ .cap =  195, .power =  232 },
-	{ .cap =  244, .power =  290 },
 	{ .cap =  293, .power =  355 },
-	{ .cap =  341, .power =  420 },
 	{ .cap =  390, .power =  491 },
 	{ .cap =  439, .power =  571 },
 	{ .cap =  488, .power =  659 },
 	{ .cap =  536, .power =  755 },
 	{ .cap =  585, .power =  858 },
 	{ .cap =  634, .power =  970 },
-	{ .cap =  683, .power = 1091 },
 	{ .cap =  731, .power = 1220 },
 	{ .cap =  780, .power = 1358 },
 	{ .cap =  831, .power = 1513 },
@@ -698,19 +690,13 @@ static struct capacity_state big_core_cap[] = {
 };
 
 static struct capacity_state big_cluster_cap[] = {
-	{ .cap =   98, .power =   28 },
-	{ .cap =  146, .power =   33 },
-	{ .cap =  195, .power =   40 },
-	{ .cap =  244, .power =   47 },
 	{ .cap =  293, .power =   55 },
-	{ .cap =  341, .power =   64 },
 	{ .cap =  390, .power =   74 },
 	{ .cap =  439, .power =   86 },
 	{ .cap =  488, .power =   99 },
 	{ .cap =  536, .power =  113 },
 	{ .cap =  585, .power =  129 },
 	{ .cap =  634, .power =  146 },
-	{ .cap =  683, .power =  164 },
 	{ .cap =  731, .power =  183 },
 	{ .cap =  780, .power =  204 },
 	{ .cap =  831, .power =  227 },
