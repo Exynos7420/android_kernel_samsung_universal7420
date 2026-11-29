@@ -32,6 +32,7 @@
 #include <linux/gfp.h>
 #include <linux/uio.h>
 #include <linux/hugetlb.h>
+#include <linux/workingset_ghost.h>
 
 #include "internal.h"
 
@@ -491,6 +492,7 @@ void mark_page_accessed(struct page *page)
 			PageReferenced(page) && PageLRU(page)) {
 		activate_page(page);
 		ClearPageReferenced(page);
+		ghost_ws_activation(page);
 	} else if (!PageReferenced(page)) {
 		SetPageReferenced(page);
 	}

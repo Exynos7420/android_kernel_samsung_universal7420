@@ -109,6 +109,9 @@ enum pageflags {
 #ifdef CONFIG_TRANSPARENT_HUGEPAGE
 	PG_compound_lock,
 #endif
+#ifdef CONFIG_WORKINGSET_GHOST
+	PG_workingset,		/* part of the working set (refaulted or deactivated) */
+#endif
 	__NR_PAGEFLAGS,
 
 	/* Filesystems */
@@ -240,6 +243,13 @@ PAGEFLAG(Readahead, reclaim) TESTCLEARFLAG(Readahead, reclaim)
 #define PageHighMem(__p) is_highmem(page_zone(__p))
 #else
 PAGEFLAG_FALSE(HighMem)
+#endif
+
+#ifdef CONFIG_WORKINGSET_GHOST
+PAGEFLAG(Workingset, workingset)
+#else
+PAGEFLAG_FALSE(Workingset) SETPAGEFLAG_NOOP(Workingset)
+	CLEARPAGEFLAG_NOOP(Workingset)
 #endif
 
 #ifdef CONFIG_SWAP

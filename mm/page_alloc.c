@@ -6479,6 +6479,9 @@ static const struct trace_print_flags pageflag_names[] = {
 #ifdef CONFIG_TRANSPARENT_HUGEPAGE
 	{1UL << PG_compound_lock,	"compound_lock"	},
 #endif
+#ifdef CONFIG_WORKINGSET_GHOST
+	{1UL << PG_workingset,		"workingset"	},
+#endif
 };
 
 static void dump_page_flags(unsigned long flags)

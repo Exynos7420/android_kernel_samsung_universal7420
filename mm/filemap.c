@@ -41,6 +41,8 @@
 
 #ifdef CONFIG_PAGE_BOOST_RECORDING
 #include <linux/io_record.h>
+#include <linux/psi.h>
+#include <linux/workingset_ghost.h>
 #endif
 
 #define CREATE_TRACE_POINTS
@@ -536,8 +538,20 @@ int add_to_page_cache_lru(struct page *page, struct address_space *mapping,
 	int ret;
 
 	ret = add_to_page_cache(page, mapping, offset, gfp_mask);
-	if (ret == 0)
-		lru_cache_add_file(page);
+	if (ret == 0) {
+		/*
+		 * A page that was evicted shortly ago (refault distance within
+		 * the active file list) is part of the working set: start it
+		 * on the active list. The page is still locked here, so
+		 * waiters see PG_workingset before they can see it unlocked.
+		 * Pages that are about to be written in full are no refaults.
+		 */
+		if (!(gfp_mask & __GFP_WRITE) &&
+		    ghost_ws_refault(mapping, offset, page))
+			__lru_cache_add(page, LRU_ACTIVE_FILE);
+		else
+			lru_cache_add_file(page);
+	}
 	return ret;
 }
 EXPORT_SYMBOL_GPL(add_to_page_cache_lru);
@@ -588,25 +602,54 @@ static inline void wake_up_page(struct page *page, int bit)
 	__wake_up_bit(page_waitqueue(page), &page->flags, bit);
 }
 
+/*
+ * Waiting for a page that is being read back in although it was part of the
+ * working set is a thrashing stall (same condition as mainline
+ * wait_on_page_bit_common()): the caller holds a reference, so the page
+ * cannot go away under us, and the flags are only sampled once at entry.
+ */
+static inline bool page_wait_thrashing(struct page *page, int bit_nr)
+{
+	return bit_nr == PG_locked && !PageUptodate(page) &&
+	       PageWorkingset(page);
+}
+
 void wait_on_page_bit(struct page *page, int bit_nr)
 {
 	DEFINE_WAIT_BIT(wait, &page->flags, bit_nr);
 
-	if (test_bit(bit_nr, &page->flags))
+	if (test_bit(bit_nr, &page->flags)) {
+		unsigned long pflags;
+		bool thrashing = page_wait_thrashing(page, bit_nr);
+
+		if (thrashing)
+			psi_memstall_enter(&pflags);
 		__wait_on_bit(page_waitqueue(page), &wait, sleep_on_page,
 							TASK_UNINTERRUPTIBLE);
+		if (thrashing)
+			psi_memstall_leave(&pflags);
+	}
 }
 EXPORT_SYMBOL(wait_on_page_bit);
 
 int wait_on_page_bit_killable(struct page *page, int bit_nr)
 {
 	DEFINE_WAIT_BIT(wait, &page->flags, bit_nr);
+	unsigned long pflags;
+	bool thrashing;
+	int ret;
 
 	if (!test_bit(bit_nr, &page->flags))
 		return 0;
 
-	return __wait_on_bit(page_waitqueue(page), &wait,
-			     sleep_on_page_killable, TASK_KILLABLE);
+	thrashing = page_wait_thrashing(page, bit_nr);
+	if (thrashing)
+		psi_memstall_enter(&pflags);
+	ret = __wait_on_bit(page_waitqueue(page), &wait,
+			    sleep_on_page_killable, TASK_KILLABLE);
+	if (thrashing)
+		psi_memstall_leave(&pflags);
+	return ret;
 }
 
 /**
@@ -700,18 +743,32 @@ EXPORT_SYMBOL_GPL(page_endio);
 void __lock_page(struct page *page)
 {
 	DEFINE_WAIT_BIT(wait, &page->flags, PG_locked);
+	unsigned long pflags;
+	bool thrashing = page_wait_thrashing(page, PG_locked);
 
+	if (thrashing)
+		psi_memstall_enter(&pflags);
 	__wait_on_bit_lock(page_waitqueue(page), &wait, sleep_on_page,
 							TASK_UNINTERRUPTIBLE);
+	if (thrashing)
+		psi_memstall_leave(&pflags);
 }
 EXPORT_SYMBOL(__lock_page);
 
 int __lock_page_killable(struct page *page)
 {
 	DEFINE_WAIT_BIT(wait, &page->flags, PG_locked);
+	unsigned long pflags;
+	bool thrashing = page_wait_thrashing(page, PG_locked);
+	int ret;
 
-	return __wait_on_bit_lock(page_waitqueue(page), &wait,
+	if (thrashing)
+		psi_memstall_enter(&pflags);
+	ret = __wait_on_bit_lock(page_waitqueue(page), &wait,
 					sleep_on_page_killable, TASK_KILLABLE);
+	if (thrashing)
+		psi_memstall_leave(&pflags);
+	return ret;
 }
 EXPORT_SYMBOL_GPL(__lock_page_killable);
 

@@ -22,6 +22,8 @@ obj-y			:= filemap.o mempool.o oom_kill.o fadvise.o \
 			   compaction.o balloon_compaction.o vmacache.o \
 			   interval_tree.o list_lru.o $(mmu-y) showmem_extra.o
 
+obj-$(CONFIG_WORKINGSET_GHOST) += workingset_ghost.o
+
 obj-y += init-mm.o
 
 ifdef CONFIG_NO_BOOTMEM

@@ -765,6 +765,10 @@ const char * const vmstat_text[] = {
 	"thp_zero_page_alloc_failed",
 #endif
 
+	"workingset_refault",
+	"workingset_activate",
+	"pgscan_kswapd",
+	"pgscan_direct",
 #endif /* CONFIG_VM_EVENTS_COUNTERS */
 };
 #endif /* CONFIG_PROC_FS || CONFIG_SYSFS || CONFIG_NUMA */

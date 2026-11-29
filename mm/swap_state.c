@@ -376,7 +376,10 @@ struct page *read_swap_cache_async(swp_entry_t entry, gfp_t gfp_mask,
 			radix_tree_preload_end();
 			/*
 			 * Initiate read into locked page and return.
+			 * A swap-in of a recently evicted page is a
+			 * refault: waiters count it as a thrashing stall.
 			 */
+			SetPageWorkingset(new_page);
 			lru_cache_add_anon(new_page);
 			swap_readpage(new_page);
 			return new_page;

@@ -680,3 +680,28 @@ config VMPRESSURE_LEVEL_MED
 	default 60
 	help
 	  This supports to adjust vmpressure_level_med threshold value
+
+config WORKINGSET_GHOST
+	bool "Page cache refault detection (ghost cache)"
+	default y
+	help
+	  Remember (in a small fixed-size lock-free table, no allocation) which
+	  file pages were recently evicted by page reclaim and when. When such a
+	  page is read in again, count it as a workingset refault
+	  (workingset_refault / workingset_activate in /proc/vmstat), start it
+	  on the active list if the refault distance is smaller than the active
+	  file list, and report the time a task waits for the page as a
+	  "thrashing" memory stall to PSI.
+
+	  This is a bounded stand-in for the radix-tree shadow entry
+	  workingset code of mainline 3.15+. It costs about WORKINGSET_GHOST_ORDER
+	  dependent static memory (8 bytes << order) and one hashed lookup per page
+	  cache insertion. Say N to remove it entirely.
+
+config WORKINGSET_GHOST_ORDER
+	int "log2 of the number of ghost cache entries"
+	depends on WORKINGSET_GHOST
+	range 12 20
+	default 17
+	help
+	  Each entry is 8 bytes; 17 gives 131072 entries = 1 MiB of bss.
