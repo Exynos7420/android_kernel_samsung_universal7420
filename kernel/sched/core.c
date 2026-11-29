@@ -400,6 +400,16 @@ unlock_rq_of(struct rq *rq, struct task_struct *p, unsigned long *flags)
 	task_rq_unlock(rq, p, flags);
 }
 
+struct rq *__lock_rq_of(struct task_struct *p)
+{
+	return __task_rq_lock(p);
+}
+
+void __unlock_rq_of(struct rq *rq)
+{
+	__task_rq_unlock(rq);
+}
+
 /*
  * this_rq_lock - lock this runqueue and disable interrupts.
  */

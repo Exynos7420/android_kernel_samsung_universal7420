@@ -48,6 +48,10 @@ rq_sched_info_depart(struct rq *rq, unsigned long long delta)
 #endif
 
 #ifdef CONFIG_PSI
+/* core.c: like lock_rq_of() but p->pi_lock must already be held */
+extern struct rq *__lock_rq_of(struct task_struct *p);
+extern void __unlock_rq_of(struct rq *rq);
+
 /*
  * PSI tracks state that persists across sleeps, such as iowaits and
  * memory stalls. As a result, it has to distinguish between sleeps,
@@ -102,7 +106,6 @@ static inline void psi_ttwu_dequeue(struct task_struct *p)
 	 * queue, and let psi_enqueue() know it has to requeue.
 	 */
 	if (unlikely(p->in_iowait || (p->flags & PF_MEMSTALL))) {
-		struct rq_flags rf;
 		struct rq *rq;
 		int clear = 0;
 
@@ -111,10 +114,10 @@ static inline void psi_ttwu_dequeue(struct task_struct *p)
 		if (p->flags & PF_MEMSTALL)
 			clear |= TSK_MEMSTALL;
 
-		rq = __task_rq_lock(p, &rf);
+		rq = __lock_rq_of(p);
 		psi_task_change(p, clear, 0);
 		p->sched_psi_wake_requeue = 1;
-		__task_rq_unlock(rq, &rf);
+		__unlock_rq_of(rq);
 	}
 }
 

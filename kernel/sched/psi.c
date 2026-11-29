@@ -128,7 +128,9 @@
  */
 
 #include "../workqueue_internal.h"
-#include <linux/sched/loadavg.h>
+#include <linux/kthread.h>
+#include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/seq_file.h>
 #include <linux/proc_fs.h>
 #include <linux/seqlock.h>
@@ -144,6 +146,57 @@
 
 static int psi_bug __read_mostly;
 
+/*
+ * 3.10 compat: loadavg helpers.  3.10 keeps calc_load() static in core.c
+ * and has no calc_load_n(), LOAD_INT() or LOAD_FRAC() in a header; these are
+ * copies of the 4.9 definitions (kernel/sched/loadavg.c, linux/sched/loadavg.h).
+ */
+#define LOAD_INT(x) ((x) >> FSHIFT)
+#define LOAD_FRAC(x) LOAD_INT(((x) & (FIXED_1-1)) * 100)
+
+static unsigned long
+psi_calc_load(unsigned long load, unsigned long exp, unsigned long active)
+{
+	unsigned long newload;
+
+	newload = load * exp + active * (FIXED_1 - exp);
+	if (active >= load)
+		newload += FIXED_1-1;
+
+	return newload / FIXED_1;
+}
+
+static unsigned long
+psi_fixed_power_int(unsigned long x, unsigned int frac_bits, unsigned int n)
+{
+	unsigned long result = 1UL << frac_bits;
+
+	if (n) {
+		for (;;) {
+			if (n & 1) {
+				result *= x;
+				result += 1UL << (frac_bits - 1);
+				result >>= frac_bits;
+			}
+			n >>= 1;
+			if (!n)
+				break;
+			x *= x;
+			x += 1UL << (frac_bits - 1);
+			x >>= frac_bits;
+		}
+	}
+
+	return result;
+}
+
+static unsigned long
+psi_calc_load_n(unsigned long load, unsigned long exp,
+		unsigned long active, unsigned int n)
+{
+	return psi_calc_load(load, psi_fixed_power_int(exp, FSHIFT, n), active);
+}
+
 DEFINE_STATIC_KEY_FALSE(psi_disabled);
 
 #ifdef CONFIG_PSI_DEFAULT_DISABLED
@@ -153,7 +206,7 @@ static bool psi_enable = true;
 #endif
 static int __init setup_psi(char *str)
 {
-	return kstrtobool(str, &psi_enable) == 0;
+	return strtobool(str, &psi_enable) == 0;
 }
 __setup("psi=", setup_psi);
 
@@ -178,6 +231,7 @@ static struct psi_group psi_system = {
 };
 
 static void psi_avgs_work(struct work_struct *work);
+static void psi_poll_timer_fn(unsigned long data);
 
 static void group_init(struct psi_group *group)
 {
@@ -199,7 +253,11 @@ static void group_init(struct psi_group *group)
 	memset(group->polling_total, 0, sizeof(group->polling_total));
 	group->polling_next_update = ULLONG_MAX;
 	group->polling_until = 0;
-	rcu_assign_pointer(group->poll_kworker, NULL);
+	rcu_assign_pointer(group->poll_task, NULL);
+	init_waitqueue_head(&group->poll_wq);
+	group->poll_kick = 0;
+	setup_timer(&group->poll_timer, psi_poll_timer_fn,
+		    (unsigned long)group);
 }
 
 void __init psi_init(void)
@@ -286,17 +344,17 @@ static void calc_avgs(unsigned long avg[3], int missed_periods,
 
 	/* Fill in zeroes for periods of no activity */
 	if (missed_periods) {
-		avg[0] = calc_load_n(avg[0], EXP_10s, 0, missed_periods);
-		avg[1] = calc_load_n(avg[1], EXP_60s, 0, missed_periods);
-		avg[2] = calc_load_n(avg[2], EXP_300s, 0, missed_periods);
+		avg[0] = psi_calc_load_n(avg[0], EXP_10s, 0, missed_periods);
+		avg[1] = psi_calc_load_n(avg[1], EXP_60s, 0, missed_periods);
+		avg[2] = psi_calc_load_n(avg[2], EXP_300s, 0, missed_periods);
 	}
 
 	/* Sample the most recent active period */
 	pct = div_u64(time * 100, period);
 	pct *= FIXED_1;
-	avg[0] = calc_load(avg[0], EXP_10s, pct);
-	avg[1] = calc_load(avg[1], EXP_60s, pct);
-	avg[2] = calc_load(avg[2], EXP_300s, pct);
+	avg[0] = psi_calc_load(avg[0], EXP_10s, pct);
+	avg[1] = psi_calc_load(avg[1], EXP_60s, pct);
+	avg[2] = psi_calc_load(avg[2], EXP_300s, pct);
 }
 
 static void collect_percpu_times(struct psi_group *group,
@@ -549,13 +607,12 @@ static u64 update_triggers(struct psi_group *group, u64 now)
 
 /*
  * Schedule polling if it's not already scheduled. It's safe to call even from
- * hotpath because even though kthread_queue_delayed_work takes worker->lock
- * spinlock that spinlock is never contended due to poll_scheduled atomic
- * preventing such competition.
+ * hotpath: the poll_scheduled atomic ensures at most one timer is armed, and
+ * mod_timer() on a not-yet-pending timer is irq-safe.
  */
 static void psi_schedule_poll_work(struct psi_group *group, unsigned long delay)
 {
-	struct kthread_worker *kworker;
+	struct task_struct *task;
 
 	/* Do not reschedule if already scheduled */
 	if (atomic_cmpxchg(&group->poll_scheduled, 0, 1) != 0)
@@ -563,28 +620,33 @@ static void psi_schedule_poll_work(struct psi_group *group, unsigned long delay)
 
 	rcu_read_lock();
 
-	kworker = rcu_dereference(group->poll_kworker);
+	task = rcu_dereference(group->poll_task);
 	/*
-	 * kworker might be NULL in case psi_trigger_destroy races with
+	 * task might be NULL in case psi_trigger_destroy races with
 	 * psi_task_change (hotpath) which can't use locks
 	 */
-	if (likely(kworker))
-		kthread_queue_delayed_work(kworker, &group->poll_work, delay);
+	if (likely(task))
+		mod_timer(&group->poll_timer, jiffies + delay);
 	else
 		atomic_set(&group->poll_scheduled, 0);
 
 	rcu_read_unlock();
 }
 
-static void psi_poll_work(struct kthread_work *work)
+/* Timer callback (softirq): hand over to the psimon kthread */
+static void psi_poll_timer_fn(unsigned long data)
 {
-	struct kthread_delayed_work *dwork;
-	struct psi_group *group;
+	struct psi_group *group = (struct psi_group *)data;
+
+	group->poll_kick = 1;
+	smp_wmb();
+	wake_up(&group->poll_wq);
+}
+
+static void psi_poll_work(struct psi_group *group)
+{
 	u32 changed_states;
 	u64 now;
-
-	dwork = container_of(work, struct kthread_delayed_work, work);
-	group = container_of(dwork, struct psi_group, poll_work);
 
 	atomic_set(&group->poll_scheduled, 0);
 
@@ -621,6 +683,21 @@ static void psi_poll_work(struct kthread_work *work)
 
 out:
 	mutex_unlock(&group->trigger_lock);
+}
+
+static int psi_monitor_thread(void *data)
+{
+	struct psi_group *group = data;
+
+	while (!kthread_should_stop()) {
+		wait_event_interruptible(group->poll_wq,
+					 ACCESS_ONCE(group->poll_kick) ||
+					 kthread_should_stop());
+		if (!xchg(&group->poll_kick, 0))
+			continue;
+		psi_poll_work(group);
+	}
+	return 0;
 }
 
 static void record_times(struct psi_group_cpu *groupc, int cpu,
@@ -812,7 +889,6 @@ void psi_memstall_tick(struct task_struct *task, int cpu)
  */
 void psi_memstall_enter(unsigned long *flags)
 {
-	struct rq_flags rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled))
@@ -826,12 +902,14 @@ void psi_memstall_enter(unsigned long *flags)
 	 * changes to the task's scheduling state, otherwise we can
 	 * race with CPU migration.
 	 */
-	rq = this_rq_lock_irq(&rf);
+	local_irq_disable();
+	rq = this_rq();
+	raw_spin_lock(&rq->lock);
 
 	current->flags |= PF_MEMSTALL;
 	psi_task_change(current, 0, TSK_MEMSTALL);
 
-	rq_unlock_irq(rq, &rf);
+	raw_spin_unlock_irq(&rq->lock);
 }
 
 /**
@@ -842,7 +920,6 @@ void psi_memstall_enter(unsigned long *flags)
  */
 void psi_memstall_leave(unsigned long *flags)
 {
-	struct rq_flags rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled))
@@ -855,12 +932,14 @@ void psi_memstall_leave(unsigned long *flags)
 	 * changes to the task's scheduling state, otherwise we could
 	 * race with CPU migration.
 	 */
-	rq = this_rq_lock_irq(&rf);
+	local_irq_disable();
+	rq = this_rq();
+	raw_spin_lock(&rq->lock);
 
 	current->flags &= ~PF_MEMSTALL;
 	psi_task_change(current, TSK_MEMSTALL, 0);
 
-	rq_unlock_irq(rq, &rf);
+	raw_spin_unlock_irq(&rq->lock);
 }
 
 #ifdef CONFIG_CGROUPS
@@ -902,7 +981,7 @@ void psi_cgroup_free(struct cgroup *cgroup)
 void cgroup_move_task(struct task_struct *task, struct css_set *to)
 {
 	unsigned int task_flags = 0;
-	struct rq_flags rf;
+	unsigned long rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled)) {
@@ -914,9 +993,9 @@ void cgroup_move_task(struct task_struct *task, struct css_set *to)
 		return;
 	}
 
-	rq = task_rq_lock(task, &rf);
+	rq = lock_rq_of(task, &rf);
 
-	if (task_on_rq_queued(task))
+	if (task->on_rq)
 		task_flags = TSK_RUNNING;
 	else if (task->in_iowait)
 		task_flags = TSK_IOWAIT;
@@ -933,7 +1012,7 @@ void cgroup_move_task(struct task_struct *task, struct css_set *to)
 	if (task_flags)
 		psi_task_change(task, 0, task_flags);
 
-	task_rq_unlock(rq, task, &rf);
+	unlock_rq_of(rq, task, &rf);
 }
 #endif /* CONFIG_CGROUPS */
 
@@ -1049,22 +1128,22 @@ struct psi_trigger *psi_trigger_create(struct psi_group *group,
 
 	mutex_lock(&group->trigger_lock);
 
-	if (!rcu_access_pointer(group->poll_kworker)) {
+	if (!rcu_access_pointer(group->poll_task)) {
 		struct sched_param param = {
 			.sched_priority = 1,
 		};
-		struct kthread_worker *kworker;
+		struct task_struct *task;
 
-		kworker = kthread_create_worker(0, "psimon");
-		if (IS_ERR(kworker)) {
+		group->poll_kick = 0;
+		task = kthread_create(psi_monitor_thread, group, "psimon");
+		if (IS_ERR(task)) {
 			kfree(t);
 			mutex_unlock(&group->trigger_lock);
-			return ERR_CAST(kworker);
+			return ERR_CAST(task);
 		}
-		sched_setscheduler_nocheck(kworker->task, SCHED_FIFO, &param);
-		kthread_init_delayed_work(&group->poll_work,
-				psi_poll_work);
-		rcu_assign_pointer(group->poll_kworker, kworker);
+		sched_setscheduler_nocheck(task, SCHED_FIFO, &param);
+		rcu_assign_pointer(group->poll_task, task);
+		wake_up_process(task);
 	}
 
 	list_add(&t->node, &group->triggers);
@@ -1081,7 +1160,7 @@ struct psi_trigger *psi_trigger_create(struct psi_group *group,
 void psi_trigger_destroy(struct psi_trigger *t)
 {
 	struct psi_group *group;
-	struct kthread_worker *kworker_to_destroy = NULL;
+	struct task_struct *task_to_destroy = NULL;
 
 	/*
 	 * We do not check psi_disabled since it might have been disabled after
@@ -1112,13 +1191,13 @@ void psi_trigger_destroy(struct psi_trigger *t)
 			period = min(period, div_u64(tmp->win.size,
 					UPDATES_PER_WINDOW));
 		group->poll_min_period = period;
-		/* Destroy poll_kworker when the last trigger is destroyed */
+		/* Destroy poll_task when the last trigger is destroyed */
 		if (group->poll_states == 0) {
 			group->polling_until = 0;
-			kworker_to_destroy = rcu_dereference_protected(
-					group->poll_kworker,
+			task_to_destroy = rcu_dereference_protected(
+					group->poll_task,
 					lockdep_is_held(&group->trigger_lock));
-			rcu_assign_pointer(group->poll_kworker, NULL);
+			rcu_assign_pointer(group->poll_task, NULL);
 		}
 	}
 
@@ -1131,20 +1210,20 @@ void psi_trigger_destroy(struct psi_trigger *t)
 	 */
 	synchronize_rcu();
 	/*
-	 * Destroy the kworker after releasing trigger_lock to prevent a
+	 * Stop the monitor thread after releasing trigger_lock to prevent a
 	 * deadlock while waiting for psi_poll_work to acquire trigger_lock
 	 */
-	if (kworker_to_destroy) {
+	if (task_to_destroy) {
 		/*
-		 * After the RCU grace period has expired, the worker
-		 * can no longer be found through group->poll_kworker.
-		 * But it might have been already scheduled before
-		 * that - deschedule it cleanly before destroying it.
+		 * After the RCU grace period has expired, the thread can no
+		 * longer be found through group->poll_task.  But its timer
+		 * might have been armed before that - cancel it, then stop
+		 * the thread.
 		 */
-		kthread_cancel_delayed_work_sync(&group->poll_work);
+		del_timer_sync(&group->poll_timer);
+		kthread_stop(task_to_destroy);
+		group->poll_kick = 0;
 		atomic_set(&group->poll_scheduled, 0);
-
-		kthread_destroy_worker(kworker_to_destroy);
 	}
 	kfree(t);
 }
