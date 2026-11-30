@@ -736,43 +736,40 @@ static void flush_all_cpu_cache(void *info)
 	flush_cache_louis();
 }
 
-#ifdef CONFIG_SCHED_HMP
-
 #include <asm/cputype.h>
-
-extern struct cpumask hmp_slow_cpu_mask;
-extern struct cpumask hmp_fast_cpu_mask;
 
 static void flush_all_cluster_cache(void *info)
 {
 	flush_cache_all();
 }
 
+/*
+ * Clean+invalidate the caches of every online CPU: the L1 of each CPU
+ * (flush_cache_louis on all of them), the L2 of this cluster (local
+ * flush_cache_all) and the L2 of the other cluster (flush_cache_all on one
+ * online CPU there). Mali relies on this before the GPU reads CPU-written
+ * memory. This used to exist only with CONFIG_SCHED_HMP, which took the
+ * other cluster from the HMP masks; the non-HMP fallback never flushed the
+ * other cluster's L2. A cluster with no online CPU is powered down and its
+ * L2 was flushed on the way down, so it is skipped.
+ */
 void flush_all_cpu_caches(void)
 {
-        unsigned int cpu, cluster, target_cpu;
+	unsigned int cpu, other, cluster;
 
 	preempt_disable();
 	cpu = smp_processor_id();
 	cluster = MPIDR_AFFINITY_LEVEL(cpu_logical_map(cpu), 1);
 
-	if (!cluster)
-		target_cpu = first_cpu(hmp_slow_cpu_mask);
-	else
-		target_cpu = first_cpu(hmp_fast_cpu_mask);
-
 	smp_call_function(flush_all_cpu_cache, NULL, 1);
-	smp_call_function_single(target_cpu, flush_all_cluster_cache, NULL, 1);
+	for_each_online_cpu(other) {
+		if (MPIDR_AFFINITY_LEVEL(cpu_logical_map(other), 1) != cluster) {
+			smp_call_function_single(other, flush_all_cluster_cache,
+						 NULL, 1);
+			break;
+		}
+	}
 	flush_cache_all();
 
 	preempt_enable();
 }
-#else
-void flush_all_cpu_caches(void)
-{
-	preempt_disable();
-	smp_call_function(flush_all_cpu_cache, NULL, 1);
-	flush_cache_all();
-	preempt_enable();
-}
-#endif
