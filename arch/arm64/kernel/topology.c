@@ -404,7 +404,6 @@ static void update_siblings_masks(unsigned int cpuid)
 	}
 }
 
-#ifdef CONFIG_SCHED_HMP
 
 /*
  * Retrieve logical cpu index corresponding to a given MPIDR[23:0]
@@ -444,6 +443,7 @@ void __init arch_get_fast_and_slow_cpus(struct cpumask *fast,
 	cpumask_clear(fast);
 	cpumask_clear(slow);
 
+#ifdef CONFIG_SCHED_HMP
 	/*
 	 * Use the config options if they are given. This helps testing
 	 * HMP scheduling on systems without a big.LITTLE architecture.
@@ -455,6 +455,7 @@ void __init arch_get_fast_and_slow_cpus(struct cpumask *fast,
 			WARN(1, "Failed to parse HMP slow cpu mask!\n");
 		return;
 	}
+#endif
 
 	/*
 	 * Else, parse device tree for little cores.
@@ -495,9 +496,32 @@ void __init arch_get_fast_and_slow_cpus(struct cpumask *fast,
 	cpumask_clear(slow);
 }
 
+
+/*
+ * big/LITTLE split of the possible CPUs, taken once from the device tree
+ * (cortex-a53 = LITTLE) in init_cpu_topology(). The Samsung code uses the
+ * two masks as the platform's big/LITTLE sets (cpuidle cluster drivers,
+ * PM, DMA and Wi-Fi IRQ affinity, the hotplug governor, ...), not only the
+ * HMP scheduler, so they exist and are filled with or without
+ * CONFIG_SCHED_HMP. New code should use the accessors below.
+ * With a single CPU type every CPU is "fast".
+ */
 struct cpumask hmp_slow_cpu_mask;
 struct cpumask hmp_fast_cpu_mask;
 
+const struct cpumask *arch_fast_cpu_mask(void)
+{
+	return &hmp_fast_cpu_mask;
+}
+EXPORT_SYMBOL_GPL(arch_fast_cpu_mask);
+
+const struct cpumask *arch_slow_cpu_mask(void)
+{
+	return &hmp_slow_cpu_mask;
+}
+EXPORT_SYMBOL_GPL(arch_slow_cpu_mask);
+
+#ifdef CONFIG_SCHED_HMP
 void __init arch_get_hmp_domains(struct list_head *hmp_domains_list)
 {
 	struct hmp_domain *domain;
@@ -777,4 +801,13 @@ void __init init_cpu_topology(void)
 	reset_cpu_power();
 	parse_dt_cpu_power();
 	parse_dt_sched_capacity();
+
+	arch_get_fast_and_slow_cpus(&hmp_fast_cpu_mask, &hmp_slow_cpu_mask);
+	{
+		char fast[32], slow[32];
+
+		cpulist_scnprintf(fast, sizeof(fast), &hmp_fast_cpu_mask);
+		cpulist_scnprintf(slow, sizeof(slow), &hmp_slow_cpu_mask);
+		pr_info("CPU topology: fast cpus %s, slow cpus %s\n", fast, slow);
+	}
 }

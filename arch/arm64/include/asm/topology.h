@@ -26,6 +26,9 @@ extern struct cpu_topology cpu_topology[NR_CPUS];
 void init_cpu_topology(void);
 void store_cpu_topology(unsigned int cpuid);
 const struct cpumask *cpu_coregroup_mask(int cpu);
+/* big/LITTLE CPU sets from the device tree, valid after init_cpu_topology() */
+const struct cpumask *arch_fast_cpu_mask(void);
+const struct cpumask *arch_slow_cpu_mask(void);
 
 #ifdef CONFIG_DISABLE_CPU_SCHED_DOMAIN_BALANCE
 /* Common values for CPUs */
