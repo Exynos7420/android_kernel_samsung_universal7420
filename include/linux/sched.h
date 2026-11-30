@@ -1009,6 +1009,16 @@ extern int set_hmp_down_threshold(int value);
 extern int set_active_down_migration(int enable);
 extern int set_hmp_aggressive_up_migration(int enable);
 extern int set_hmp_aggressive_yield(int enable);
+#else
+/*
+ * Without HMP (EAS builds) the Samsung boost hooks in cpufreq, the input
+ * booster and devfreq become no-ops; boosting is done by schedtune/uclamp.
+ */
+static inline int set_hmp_boost(int enable) { return 0; }
+static inline int set_hmp_semiboost(int enable) { return 0; }
+static inline int set_hmp_boostpulse(int duration) { return 0; }
+static inline int get_hmp_boost(void) { return 0; }
+static inline int get_hmp_semiboost(void) { return 0; }
 #endif /* CONFIG_SCHED_HMP */
 #else /* CONFIG_SMP */
 
