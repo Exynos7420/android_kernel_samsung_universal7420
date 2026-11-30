@@ -278,6 +278,12 @@ static ssize_t set_volt_table(struct device *dev, struct device_attribute *attr,
 		}
 	}
 
+	/* "clock volt" for a clock outside the enabled range: reject it
+	 * instead of falling into the bulk path (would store the clock as a
+	 * voltage in the top levels). */
+	if (tokens == 2 && target < 0)
+		return -EINVAL;
+
 	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
 
 	if (tokens == 2 && target > -1) {

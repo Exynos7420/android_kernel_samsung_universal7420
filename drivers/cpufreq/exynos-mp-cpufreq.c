@@ -1566,9 +1566,15 @@ static ssize_t store_volt_table(struct kobject *kobj, struct attribute *attr,
 		}
 	}
 
+	/* "freq volt" for a frequency not in the table (dropped/invalid OPP):
+	 * reject it instead of falling into the bulk path, which would store
+	 * the frequency itself as a voltage in the first valid entries. */
+	if (tokens == 2 && target < 0)
+		return -EINVAL;
+
 	mutex_lock(&cpufreq_lock);
 
-	if (tokens == 2 && target > 0) {
+	if (tokens == 2 && target >= 0) {
 		if ((rest = t[1] % CL_VOLT_STEP) != 0)
 			t[1] += CL_VOLT_STEP - rest;
 		
