@@ -952,6 +952,7 @@ rt_mutex_slowlock(struct rt_mutex *lock, int state,
 	debug_rt_mutex_init_waiter(&waiter);
 	RB_CLEAR_NODE(&waiter.pi_tree_entry);
 	RB_CLEAR_NODE(&waiter.tree_entry);
+	waiter.task = NULL;
 
 	raw_spin_lock(&lock->wait_lock);
 
