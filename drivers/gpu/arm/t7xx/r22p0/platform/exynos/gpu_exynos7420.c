@@ -48,15 +48,24 @@ void __iomem *g3d0_outstanding_regs;
 void __iomem *g3d1_outstanding_regs;
 #endif /* CONFIG_EXYNOS_NOC_DEBUGGING */
 
-/*  clk,vol,abb,min,max,down stay, pm_qos mem, pm_qos int, pm_qos cpu_kfc_min, pm_qos cpu_egl_max */
+/*
+ * clk,vol,abb,min,max,down stay, pm_qos mem, pm_qos int, pm_qos cpu_kfc_min, pm_qos cpu_egl_max
+ *
+ * The last two columns used to pin the LITTLE cluster at 900/1500 MHz and cap
+ * the big cluster at 1800/1300 MHz whenever the GPU ran at 420 MHz or more
+ * (an HMP-era power-sharing guess). With EAS/schedutil the CPU side sizes its
+ * own frequency, and IPA shares the thermal budget between CPU and GPU, so the
+ * GPU no longer touches the CPU clusters. The memory-bus minimums stay: the
+ * GPU needs that bandwidth at its higher levels.
+ */
 static gpu_dvfs_info gpu_dvfs_table_default[] = {
-	{772, 900000, 0, 98, 100, 1, 0, 1552000, 400000, 1500000, 1300000},
-	{700, 900000, 0, 98,  99, 1, 0, 1552000, 400000, 1500000, 1300000},
-	{600, 900000, 0, 78,  85, 1, 0, 1552000, 400000, 1500000, 1300000},
-	{544, 900000, 0, 78,  85, 1, 0, 1026000, 400000, 1500000, 1800000},
-	{420, 900000, 0, 78,  85, 1, 0, 1026000, 267000,  900000, 1800000},
-	{350, 900000, 0, 78,  85, 1, 0,  543000, 200000,       0, CPU_MAX},
-	{266, 900000, 0, 78,  85, 1, 0,  416000, 160000,       0, CPU_MAX},
+	{772, 900000, 0, 98, 100, 1, 0, 1552000, 400000, 0, CPU_MAX},
+	{700, 900000, 0, 98,  99, 1, 0, 1552000, 400000, 0, CPU_MAX},
+	{600, 900000, 0, 78,  85, 1, 0, 1552000, 400000, 0, CPU_MAX},
+	{544, 900000, 0, 78,  85, 1, 0, 1026000, 400000, 0, CPU_MAX},
+	{420, 900000, 0, 78,  85, 1, 0, 1026000, 267000, 0, CPU_MAX},
+	{350, 900000, 0, 78,  85, 1, 0,  543000, 200000, 0, CPU_MAX},
+	{266, 900000, 0, 78,  85, 1, 0,  416000, 160000, 0, CPU_MAX},
 };
 
 static int mif_min_table[] = {
