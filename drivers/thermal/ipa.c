@@ -19,6 +19,7 @@
 
 #include <linux/cpufreq.h>
 #include <linux/cpumask.h>
+#include <linux/topology.h>
 #include <linux/debugfs.h>
 #include <linux/fs.h>
 #include <linux/ipa.h>
@@ -175,11 +176,10 @@ static void setup_cpusmasks(struct cluster_stats *cl_stats)
 	if (!zalloc_cpumask_var(&cl_stats[CL_ZERO].mask, GFP_KERNEL))
 		pr_warn("unable to allocate cpumask");
 
-	cpumask_setall(cl_stats[CL_ONE].mask);
-	if (strlen(CONFIG_HMP_FAST_CPU_MASK))
-		cpulist_parse(CONFIG_HMP_FAST_CPU_MASK, cl_stats[CL_ONE].mask);
-	else
-		pr_warn("IPA: No CONFIG_HMP_FAST_CPU_MASK found.\n");
+	/* big/LITTLE split from the arch topology (device tree), not HMP */
+	cpumask_copy(cl_stats[CL_ONE].mask, arch_fast_cpu_mask());
+	if (cpumask_empty(arch_slow_cpu_mask()))
+		pr_warn("IPA: no LITTLE cpus found, treating all cpus as big\n");
 
 	cpumask_andnot(cl_stats[CL_ZERO].mask, cpu_present_mask, cl_stats[CL_ONE].mask);
 }
