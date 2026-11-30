@@ -443,19 +443,6 @@ void __init arch_get_fast_and_slow_cpus(struct cpumask *fast,
 	cpumask_clear(fast);
 	cpumask_clear(slow);
 
-#ifdef CONFIG_SCHED_HMP
-	/*
-	 * Use the config options if they are given. This helps testing
-	 * HMP scheduling on systems without a big.LITTLE architecture.
-	 */
-	if (strlen(CONFIG_HMP_FAST_CPU_MASK) & strlen(CONFIG_HMP_SLOW_CPU_MASK)) {
-		if (cpulist_parse(CONFIG_HMP_FAST_CPU_MASK, fast))
-			WARN(1, "Failed to parse HMP fast cpu mask!\n");
-		if (cpulist_parse(CONFIG_HMP_SLOW_CPU_MASK, slow))
-			WARN(1, "Failed to parse HMP slow cpu mask!\n");
-		return;
-	}
-#endif
 
 	/*
 	 * Else, parse device tree for little cores.
@@ -501,9 +488,9 @@ void __init arch_get_fast_and_slow_cpus(struct cpumask *fast,
  * big/LITTLE split of the possible CPUs, taken once from the device tree
  * (cortex-a53 = LITTLE) in init_cpu_topology(). The Samsung code uses the
  * two masks as the platform's big/LITTLE sets (cpuidle cluster drivers,
- * PM, DMA and Wi-Fi IRQ affinity, the hotplug governor, ...), not only the
- * HMP scheduler, so they exist and are filled with or without
- * CONFIG_SCHED_HMP. New code should use the accessors below.
+ * PM, DMA and Wi-Fi IRQ affinity, the hotplug governor, ...); the names
+ * are left over from the removed HMP scheduler. New code should use the
+ * accessors below.
  * With a single CPU type every CPU is "fast".
  */
 struct cpumask hmp_slow_cpu_mask;
@@ -521,32 +508,6 @@ const struct cpumask *arch_slow_cpu_mask(void)
 }
 EXPORT_SYMBOL_GPL(arch_slow_cpu_mask);
 
-#ifdef CONFIG_SCHED_HMP
-void __init arch_get_hmp_domains(struct list_head *hmp_domains_list)
-{
-	struct hmp_domain *domain;
-
-	arch_get_fast_and_slow_cpus(&hmp_fast_cpu_mask, &hmp_slow_cpu_mask);
-
-	/*
-	 * Initialize hmp_domains
-	 * Must be ordered with respect to compute capacity.
-	 * Fastest domain at head of list.
-	 */
-	if(!cpumask_empty(&hmp_slow_cpu_mask)) {
-		domain = (struct hmp_domain *)
-			kmalloc(sizeof(struct hmp_domain), GFP_KERNEL);
-		cpumask_copy(&domain->possible_cpus, &hmp_slow_cpu_mask);
-		cpumask_and(&domain->cpus, cpu_online_mask, &domain->possible_cpus);
-		list_add(&domain->hmp_domains, hmp_domains_list);
-	}
-	domain = (struct hmp_domain *)
-		kmalloc(sizeof(struct hmp_domain), GFP_KERNEL);
-	cpumask_copy(&domain->possible_cpus, &hmp_fast_cpu_mask);
-	cpumask_and(&domain->cpus, cpu_online_mask, &domain->possible_cpus);
-	list_add(&domain->hmp_domains, hmp_domains_list);
-}
-#endif /* CONFIG_SCHED_HMP */
 
 /*
  * cluster_to_logical_mask - return cpu logical mask of CPUs in a cluster

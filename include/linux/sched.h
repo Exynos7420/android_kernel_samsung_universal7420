@@ -168,12 +168,6 @@ extern unsigned long nr_running(void);
 extern unsigned long nr_iowait(void);
 extern unsigned long nr_iowait_cpu(int cpu);
 extern unsigned long this_cpu_load(void);
-#ifdef CONFIG_SCHED_HMP
-extern unsigned long nr_running_cpu(unsigned int cpu);
-extern int register_hmp_task_migration_notifier(struct notifier_block *nb);
-#define HMP_UP_MIGRATION       0
-#define HMP_DOWN_MIGRATION     1
-#endif
 
 
 extern void calc_global_load(unsigned long ticks);
@@ -992,34 +986,15 @@ const struct sched_group_energy * const(*sched_domain_energy_f)(int cpu);
 extern const struct sched_group_energy * const arch_core_energy(int cpu);
 extern const struct sched_group_energy * const arch_cluster_energy(int cpu);
 
-#ifdef CONFIG_SCHED_HMP
-struct hmp_domain {
-	struct cpumask cpus;
-	struct cpumask possible_cpus;
-	struct list_head hmp_domains;
-};
-
-extern int set_hmp_boost(int enable);
-extern int set_hmp_semiboost(int enable);
-extern int set_hmp_boostpulse(int duration);
-extern int get_hmp_boost(void);
-extern int get_hmp_semiboost(void);
-extern int set_hmp_up_threshold(int value);
-extern int set_hmp_down_threshold(int value);
-extern int set_active_down_migration(int enable);
-extern int set_hmp_aggressive_up_migration(int enable);
-extern int set_hmp_aggressive_yield(int enable);
-#else
 /*
- * Without HMP (EAS builds) the Samsung boost hooks in cpufreq, the input
- * booster and devfreq become no-ops; boosting is done by schedtune/uclamp.
+ * The HMP scheduler is gone (EAS): the Samsung boost hooks in cpufreq, the
+ * input booster and devfreq are no-ops; boosting is done by schedtune/uclamp.
  */
 static inline int set_hmp_boost(int enable) { return 0; }
 static inline int set_hmp_semiboost(int enable) { return 0; }
 static inline int set_hmp_boostpulse(int duration) { return 0; }
 static inline int get_hmp_boost(void) { return 0; }
 static inline int get_hmp_semiboost(void) { return 0; }
-#endif /* CONFIG_SCHED_HMP */
 #else /* CONFIG_SMP */
 
 struct sched_domain_attr;
@@ -1070,13 +1045,6 @@ struct sched_avg {
 	s64 decay_count;
 	unsigned long load_avg_contrib;
 	unsigned long load_avg_ratio;
-#ifdef CONFIG_SCHED_HMP
-	u64 hmp_last_up_migration;
-	u64 hmp_last_down_migration;
-#ifdef CONFIG_HP_EVENT_HMP_SYSTEM_LOAD
-	bool is_big_thread;
-#endif
-#endif
 	u32 usage_avg_sum;
 	/*
 	 * EAS stage 1: running-time sum that is both frequency- and
@@ -3026,12 +2994,6 @@ static inline void hp_event_do_exit(struct task_struct *p) { };
 static inline void hp_event_update_rq_load(int cpu) { };
 #endif
 
-#if defined(CONFIG_HP_EVENT_HMP_SYSTEM_LOAD)
-extern int hp_sysload_to_quad_ratio;
-extern int hp_sysload_to_dual_ratio;
-extern int hp_sysload_param_calc(void);
-extern int hp_little_multiplier_ratio;
-#endif
 
 extern void save_pcpu_tick(int cpu);
 extern void restore_pcpu_tick(int cpu);

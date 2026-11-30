@@ -1770,18 +1770,10 @@ static void __sched_fork(struct task_struct *p)
 	p->se.avg.remainder = 0;
 	p->se.avg.util_est_enq = 0;
 	p->se.avg.util_est_ewma = 0;
-#ifdef CONFIG_SCHED_HMP
-	p->se.avg.hmp_last_up_migration = 0;
-	p->se.avg.hmp_last_down_migration = 0;
-#ifdef CONFIG_HP_EVENT_HMP_SYSTEM_LOAD
-	p->se.avg.is_big_thread = false;
-#endif
-#else
 	p->se.avg.runnable_avg_period = 0;
 	p->se.avg.runnable_avg_sum = 0;
 	p->se.avg.util_avg_sum = 0;
 	p->se.avg.util_avg_contrib = 0;
-#endif
 #endif
 #ifdef CONFIG_SCHEDSTATS
 	memset(&p->se.statistics, 0, sizeof(p->se.statistics));
@@ -2216,12 +2208,6 @@ unsigned long nr_running(void)
 	return sum;
 }
 
-#ifdef CONFIG_SCHED_HMP
-unsigned long nr_running_cpu(unsigned int cpu)
-{
-	return cpu_rq(cpu)->nr_running;
-}
-#endif
 
 unsigned long long nr_context_switches(void)
 {
@@ -4179,10 +4165,6 @@ static void __setscheduler(struct rq *rq, struct task_struct *p,
 	
 	if (rt_prio(p->prio)) {
 		p->sched_class = &rt_sched_class;
-#ifdef CONFIG_SCHED_HMP
-		if (cpumask_equal(&p->cpus_allowed, cpu_all_mask))
-			do_set_cpus_allowed(p, &hmp_slow_cpu_mask);
-#endif
 	}
 	else
 		p->sched_class = &fair_sched_class;
@@ -5322,12 +5304,6 @@ void __cpuinit init_idle(struct task_struct *idle, int cpu)
 	raw_spin_lock(&rq->lock);
 
 	__sched_fork(idle);
-#ifdef CONFIG_SCHED_HMP
-	idle->se.avg.runnable_avg_period = 0;
-	idle->se.avg.runnable_avg_sum = 0;
-	idle->se.avg.util_avg_sum = 0;
-	idle->se.avg.util_avg_contrib = 0;
-#endif
 	idle->state = TASK_RUNNING;
 	idle->se.exec_start = sched_clock();
 
