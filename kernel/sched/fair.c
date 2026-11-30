@@ -6525,8 +6525,6 @@ out:
 	return ld_moved;
 }
 
-static unsigned int hmp_idle_pull(int this_cpu);
-
 /*
  * idle_balance is called by schedule() if this_cpu is about to become
  * idle. Attempts to pull tasks from other CPUs.
@@ -6604,11 +6602,6 @@ void idle_balance(int this_cpu, struct rq *this_rq)
 		}
 	}
 	rcu_read_unlock();
-
-	// implement idle pull for HMP
-	if (!pulled_task) {
-		pulled_task = hmp_idle_pull(this_cpu);
-	}
 
 	raw_spin_lock(&this_rq->lock);
 
@@ -7074,9 +7067,6 @@ need_kick:
 static void nohz_idle_balance(int this_cpu, enum cpu_idle_type idle) { }
 #endif
 
-static void hmp_force_up_migration(int this_cpu) { }
-static unsigned int hmp_idle_pull(int this_cpu) { return 0; }
-
 /*
  * run_rebalance_domains is triggered when needed from the scheduler tick.
  * Also triggered for nohz idle balancing (with nohz_balancing_kick set).
@@ -7087,8 +7077,6 @@ static void run_rebalance_domains(struct softirq_action *h)
 	struct rq *this_rq = cpu_rq(this_cpu);
 	enum cpu_idle_type idle = this_rq->idle_balance ?
 						CPU_IDLE : CPU_NOT_IDLE;
-
-	hmp_force_up_migration(this_cpu);
 
 	rebalance_domains(this_cpu, idle);
 
