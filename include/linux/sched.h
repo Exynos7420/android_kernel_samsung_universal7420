@@ -1054,14 +1054,6 @@ struct sched_avg {
 	 */
 	u32 util_avg_sum;
 	unsigned long util_avg_contrib;
-	/*
-	 * util_est (from mainline 4.15..5.10 PELT): utilization the task had at
-	 * its last dequeue and a smoothed (EWMA, weight 1/4) value of it, so a
-	 * bursty task is accounted at its typical size when it wakes up instead
-	 * of at the value that decayed away while it slept.
-	 */
-	unsigned int util_est_enq;
-	unsigned int util_est_ewma;
 };
 
 #ifdef CONFIG_SCHEDSTATS
