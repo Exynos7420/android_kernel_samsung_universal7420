@@ -30,9 +30,48 @@ struct cpu_load
 	unsigned int frequency;
 	unsigned int load;
 	u64 last_update;
+	/* idle/wall time at the previous self-sample (0 = no sample yet) */
+	u64 prev_idle;
+	u64 prev_wall;
 };
 static DEFINE_PER_CPU(struct cpu_load, cpuload);
 
+/*
+ * The load used to be pushed only by the interactive and ondemand-style
+ * governors (update_cpu_metric below). With schedutil nobody pushes it, so
+ * IPA saw every CPU idle at a stale frequency. The consumers now sample the
+ * busy fraction themselves from the cpu idle-time accounting at their own
+ * poll period, independent of the cpufreq governor.
+ */
+static void sample_cpu_load(int cpu)
+{
+	struct cpu_load *pcpuload = &per_cpu(cpuload, cpu);
+	u64 wall, idle, d_wall, d_idle;
+
+	if (!cpu_online(cpu)) {
+		pcpuload->load = 0;
+		pcpuload->prev_wall = 0;
+		return;
+	}
+
+	idle = get_cpu_idle_time(cpu, &wall, 0);
+	if (pcpuload->prev_wall && wall > pcpuload->prev_wall) {
+		d_wall = wall - pcpuload->prev_wall;
+		d_idle = idle - pcpuload->prev_idle;
+		pcpuload->load = d_wall <= d_idle ? 0 :
+			div64_u64(100 * (d_wall - d_idle), d_wall);
+	}
+	pcpuload->prev_wall = wall;
+	pcpuload->prev_idle = idle;
+	pcpuload->frequency = cpufreq_quick_get(cpu);
+	pcpuload->last_update = wall;
+}
+
+/*
+ * Kept for the ondemand/conservative governors that still call it. The
+ * value they push is overwritten by the next self-sample, so the metric is
+ * the same whatever governor runs.
+ */
 void update_cpu_metric(int cpu, u64 now, u64 delta_idle, u64 delta_time,
 		       struct cpufreq_policy *policy)
 {
@@ -65,6 +104,7 @@ void cpu_load_metric_get(int *load, int *freq)
 	for_each_online_cpu(cpu) {
 		struct cpu_load *pcpuload = &per_cpu(cpuload, cpu);
 
+		sample_cpu_load(cpu);
 		_load += pcpuload->load;
 		_freq = pcpuload->frequency;
 	}
@@ -80,7 +120,10 @@ static void get_cluster_stat(struct cluster_stats *cl)
 
 	for_each_cpu(cpu, cl->mask) {
 		struct cpu_load *pcpuload = &per_cpu(cpuload, cpu);
-		int load = (cpu_online(cpu)) ?  pcpuload->load : 0;
+		int load;
+
+		sample_cpu_load(cpu);
+		load = cpu_online(cpu) ? pcpuload->load : 0;
 
 		util += load;
 		cl->utils[i++] = load;
