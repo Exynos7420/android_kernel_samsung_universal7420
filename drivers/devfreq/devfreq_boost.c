@@ -9,6 +9,7 @@
 #include <linux/fb.h>
 #include <linux/input.h>
 #include <linux/moduleparam.h>
+#include <linux/mutex.h>
 #include <linux/pm_qos.h>
 #include <linux/slab.h>
 
@@ -17,12 +18,20 @@
  * PM QoS classes (simple_exynos governor), so each boost is a PM QoS request
  * on the device's class instead of a write to devfreq->min_freq. Input boosts
  * and max boosts use separate requests; PM QoS keeps the larger one.
+ *
+ * The Mali GPU is not a devfreq device here; it gets the boost through its own
+ * min clock lock slot (gpu_dvfs_input_boost_lock(), MHz), fed with the larger
+ * of the input and max boost values.
  */
 struct boost_dev {
 	struct workqueue_struct *wq;
 	struct pm_qos_request input_req;
 	struct pm_qos_request max_req;
 	int qos_class;
+	bool is_gpu;
+	struct mutex gpu_lock;
+	unsigned int gpu_input_val;
+	unsigned int gpu_max_val;
 	struct work_struct input_boost;
 	struct delayed_work input_unboost;
 	struct work_struct max_boost;
@@ -66,6 +75,40 @@ module_param(mif_boost_freq, uint, 0644);
 module_param(mif_max_boost_freq, uint, 0644);
 module_param(int_boost_freq, uint, 0644);
 module_param(int_max_boost_freq, uint, 0644);
+
+/* GPU boosts are in MHz (like dvfs_min_lock) and off by default */
+static unsigned int gpu_boost_mhz __read_mostly;
+static unsigned int gpu_max_boost_mhz __read_mostly;
+
+module_param(gpu_boost_mhz, uint, 0644);
+module_param(gpu_max_boost_mhz, uint, 0644);
+
+int __weak gpu_dvfs_input_boost_lock(int clock)
+{
+	return -ENODEV;
+}
+
+static void boost_dev_set(struct boost_dev *b, bool max_boost,
+			  unsigned int freq)
+{
+	if (b->is_gpu) {
+		unsigned int old;
+
+		mutex_lock(&b->gpu_lock);
+		old = max(b->gpu_input_val, b->gpu_max_val);
+		if (max_boost)
+			b->gpu_max_val = freq;
+		else
+			b->gpu_input_val = freq;
+		freq = max(b->gpu_input_val, b->gpu_max_val);
+		if (freq != old)
+			gpu_dvfs_input_boost_lock(freq);
+		mutex_unlock(&b->gpu_lock);
+		return;
+	}
+
+	pm_qos_update_request(max_boost ? &b->max_req : &b->input_req, freq);
+}
 
 static void __devfreq_boost_kick(struct boost_dev *b)
 {
@@ -135,8 +178,8 @@ static void devfreq_unboost_all(struct df_boost_drv *d)
 		cancel_work_sync(&b->input_boost);
 		cancel_delayed_work_sync(&b->input_unboost);
 
-		pm_qos_update_request(&b->max_req, 0);
-		pm_qos_update_request(&b->input_req, 0);
+		boost_dev_set(b, true, 0);
+		boost_dev_set(b, false, 0);
 	}
 }
 
@@ -146,8 +189,7 @@ static void devfreq_input_boost(struct work_struct *work)
 
 	if (!cancel_delayed_work_sync(&b->input_unboost)) {
 		/* Max freq caps (thermal, sysfs) still apply to PM QoS minimums */
-		pm_qos_update_request(&b->input_req,
-				      ACCESS_ONCE(*b->boost_freq));
+		boost_dev_set(b, false, ACCESS_ONCE(*b->boost_freq));
 	}
 
 	queue_delayed_work(b->wq, &b->input_unboost,
@@ -159,7 +201,7 @@ static void devfreq_input_unboost(struct work_struct *work)
 	struct boost_dev *b = container_of(to_delayed_work(work),
 					   typeof(*b), input_unboost);
 
-	pm_qos_update_request(&b->input_req, 0);
+	boost_dev_set(b, false, 0);
 }
 
 static void devfreq_max_boost(struct work_struct *work)
@@ -168,8 +210,7 @@ static void devfreq_max_boost(struct work_struct *work)
 	unsigned long boost_jiffies, flags;
 
 	if (!cancel_delayed_work_sync(&b->max_unboost)) {
-		pm_qos_update_request(&b->max_req,
-				      ACCESS_ONCE(*b->max_boost_freq));
+		boost_dev_set(b, true, ACCESS_ONCE(*b->max_boost_freq));
 	}
 
 	spin_lock_irqsave(&b->lock, flags);
@@ -184,7 +225,7 @@ static void devfreq_max_unboost(struct work_struct *work)
 	struct boost_dev *b = container_of(to_delayed_work(work),
 					   typeof(*b), max_unboost);
 
-	pm_qos_update_request(&b->max_req, 0);
+	boost_dev_set(b, true, 0);
 }
 
 static int fb_notifier_cb(struct notifier_block *nb,
@@ -355,9 +396,16 @@ static int __init devfreq_boost_init(void)
 	d->devices[DEVFREQ_EXYNOS_INT].qos_class = PM_QOS_DEVICE_THROUGHPUT;
 	d->devices[DEVFREQ_EXYNOS_INT].boost_freq = &int_boost_freq;
 	d->devices[DEVFREQ_EXYNOS_INT].max_boost_freq = &int_max_boost_freq;
+	d->devices[DEVFREQ_EXYNOS_GPU].is_gpu = true;
+	mutex_init(&d->devices[DEVFREQ_EXYNOS_GPU].gpu_lock);
+	d->devices[DEVFREQ_EXYNOS_GPU].boost_freq = &gpu_boost_mhz;
+	d->devices[DEVFREQ_EXYNOS_GPU].max_boost_freq = &gpu_max_boost_mhz;
 
 	for (i = 0; i < DEVFREQ_MAX; i++) {
 		struct boost_dev *b = d->devices + i;
+
+		if (b->is_gpu)
+			continue;
 
 		pm_qos_add_request(&b->input_req, b->qos_class, 0);
 		pm_qos_add_request(&b->max_req, b->qos_class, 0);
@@ -392,6 +440,9 @@ unregister_handler:
 	input_unregister_handler(&devfreq_boost_input_handler);
 remove_qos:
 	for (i = 0; i < DEVFREQ_MAX; i++) {
+		if (d->devices[i].is_gpu)
+			continue;
+
 		pm_qos_remove_request(&d->devices[i].max_req);
 		pm_qos_remove_request(&d->devices[i].input_req);
 	}
