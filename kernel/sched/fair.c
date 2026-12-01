@@ -7696,7 +7696,6 @@ static void detach_task_cfs_rq(struct task_struct *p)
 
 	/* Catch up with the cfs_rq and remove our load when we leave */
 	detach_entity_load_avg(cfs_rq, se);
-	hp_event_switched_from(se);
 }
 
 static void attach_task_cfs_rq(struct task_struct *p)
@@ -7722,6 +7721,7 @@ static void attach_task_cfs_rq(struct task_struct *p)
 static void switched_from_fair(struct rq *rq, struct task_struct *p)
 {
 	detach_task_cfs_rq(p);
+	hp_event_switched_from(&p->se);
 }
 
 static void switched_to_fair(struct rq *rq, struct task_struct *p)
