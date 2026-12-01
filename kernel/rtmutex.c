@@ -222,7 +222,7 @@ rt_mutex_waiter_less(struct rt_mutex_waiter *left,
 	 * then right waiter has a dl_prio() too.
 	 */
 	if (dl_prio(left->prio))
-		return (s64)(left->deadline - right->deadline) < 0; /* dl_time_before() */
+		return dl_time_before(left->deadline, right->deadline);
 
 	return 0;
 }
