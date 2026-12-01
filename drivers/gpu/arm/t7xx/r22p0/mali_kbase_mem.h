@@ -452,6 +452,10 @@ static inline int kbase_reg_prepare_native(struct kbase_va_region *reg,
 	    && (reg->flags & KBASE_REG_CPU_CACHED)) {
 		reg->gpu_alloc = kbase_alloc_create(reg->nr_pages,
 				KBASE_MEM_TYPE_NATIVE);
+		if (IS_ERR_OR_NULL(reg->gpu_alloc)) {
+			kbase_mem_phy_alloc_put(reg->cpu_alloc);
+			return -ENOMEM;
+		}
 		reg->gpu_alloc->imported.kctx = kctx;
 		INIT_LIST_HEAD(&reg->gpu_alloc->evict_node);
 	} else {

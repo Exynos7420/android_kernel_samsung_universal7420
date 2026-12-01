@@ -2037,6 +2037,12 @@ int kbase_check_alloc_sizes(struct kbase_context *kctx, unsigned long flags,
 		return -ENOMEM;
 	}
 
+	if (va_pages > KBASE_MEM_ALLOC_MAX_SIZE) {
+		dev_warn(dev, KBASE_MSG_PRE "va_pages==%lld larger than KBASE_MEM_ALLOC_MAX_SIZE!",
+				(unsigned long long)va_pages);
+		return -ENOMEM;
+	}
+
 	/* Note: commit_pages is checked against va_pages during
 	 * kbase_alloc_phy_pages() */
 
