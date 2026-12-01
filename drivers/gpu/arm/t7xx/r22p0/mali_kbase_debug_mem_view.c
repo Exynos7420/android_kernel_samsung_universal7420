@@ -179,6 +179,12 @@ static int debug_mem_zone_open(struct rb_root *rbtree,
 			/* Empty region - ignore */
 			continue;
 
+		if (kbase_is_region_invalid(reg))
+			/* Freed by the client, only kept alive by a CPU
+			 * mapping: its allocations are already released.
+			 */
+			continue;
+
 		mapping = kmalloc(sizeof(*mapping), GFP_KERNEL);
 		if (!mapping) {
 			ret = -ENOMEM;
