@@ -885,7 +885,6 @@ struct sched_capacity_reqs {
 #define SD_PREFER_SIBLING	0x1000	/* Prefer to place tasks in a sibling domain */
 #define SD_OVERLAP		0x2000	/* sched_domains of this level overlap */
 #define SD_NUMA			0x4000	/* cross-node balancing */
-#define SD_SHARE_CAP_STATES	0x8000	/* Domain members share capacity state */
 
 extern int __weak arch_sd_sibiling_asym_packing(void);
 
@@ -1006,28 +1005,6 @@ cpumask_var_t *alloc_sched_domains(unsigned int ndoms);
 void free_sched_domains(cpumask_var_t doms[], unsigned int ndoms);
 
 bool cpus_share_cache(int this_cpu, int that_cpu);
-
-struct capacity_state {
-	unsigned long cap;	/* compute capacity */
-	unsigned long power;	/* power consumption at this compute capacity */
-};
-
-struct idle_state {
-	unsigned long power;	 /* power consumption in this idle state */
-};
-
-struct sched_group_energy {
-	unsigned int nr_idle_states;	/* number of idle states */
-	struct idle_state *idle_states;	/* ptr to idle state array */
-	unsigned int nr_cap_states;	/* number of capacity states */
-	struct capacity_state *cap_states; /* ptr to capacity state array */
-};
-
-typedef
-const struct sched_group_energy * const(*sched_domain_energy_f)(int cpu);
-
-extern const struct sched_group_energy * const arch_core_energy(int cpu);
-extern const struct sched_group_energy * const arch_cluster_energy(int cpu);
 
 /*
  * The HMP scheduler is gone (EAS): the Samsung boost hooks in cpufreq, the

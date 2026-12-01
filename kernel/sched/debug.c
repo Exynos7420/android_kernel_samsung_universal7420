@@ -510,17 +510,6 @@ do {									\
 	P(cpu_load[3]);
 	P(cpu_load[4]);
 #ifdef CONFIG_SMP
-	{
-		struct sched_domain *ea_sd;
-
-		rcu_read_lock();
-		ea_sd = rcu_dereference(per_cpu(sd_ea, cpu));
-		SEQ_printf(m, "  .%-30s: %d\n", "sd_ea_span_weight",
-			   ea_sd ? cpumask_weight(sched_domain_span(ea_sd)) : 0);
-		rcu_read_unlock();
-	}
-#endif
-#ifdef CONFIG_SMP
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_orig", sched_capacity_orig(cpu));
 	SEQ_printf(m, "  .%-30s: %lu\n", "capacity_curr", sched_capacity_curr(cpu));
 	SEQ_printf(m, "  .%-30s: %lu\n", "cpu_util", sched_cpu_util(cpu));

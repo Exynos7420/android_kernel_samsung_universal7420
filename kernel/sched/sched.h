@@ -1330,8 +1330,6 @@ static inline struct sched_domain *lowest_flag_domain(int cpu, int flag)
 DECLARE_PER_CPU(struct sched_domain *, sd_llc);
 DECLARE_PER_CPU(int, sd_llc_size);
 DECLARE_PER_CPU(int, sd_llc_id);
-DECLARE_PER_CPU(struct sched_domain *, sd_ea);
-DECLARE_PER_CPU(struct sched_domain *, sd_scs);
 DECLARE_PER_CPU(struct sched_domain_shared *, sd_llc_shared);
 DECLARE_PER_CPU(struct sched_domain *, sd_numa);
 DECLARE_PER_CPU(struct sched_domain *, sd_asym_packing);
@@ -1363,7 +1361,6 @@ struct sched_group {
 
 	unsigned int		group_weight;
 	struct sched_group_capacity *sgc;
-	const struct sched_group_energy *sge;
 	int			asym_prefer_cpu;	/* CPU of highest priority in group */
 
 	/*
