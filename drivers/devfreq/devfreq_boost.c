@@ -8,6 +8,7 @@
 #include <linux/devfreq_boost.h>
 #include <linux/fb.h>
 #include <linux/input.h>
+#include <linux/moduleparam.h>
 #include <linux/pm_qos.h>
 #include <linux/slab.h>
 
@@ -26,8 +27,8 @@ struct boost_dev {
 	struct delayed_work input_unboost;
 	struct work_struct max_boost;
 	struct delayed_work max_unboost;
-	unsigned long boost_freq;
-	unsigned long max_boost_freq;
+	unsigned int *boost_freq;
+	unsigned int *max_boost_freq;
 	unsigned long max_boost_expires;
 	unsigned long max_boost_jiffies;
 	spinlock_t lock;
@@ -41,16 +42,36 @@ struct df_boost_drv {
 
 static struct df_boost_drv *df_boost_drv_g __read_mostly;
 
+/*
+ * Runtime tunables, /sys/module/devfreq_boost/parameters/. The Kconfig values
+ * are only the boot defaults. Frequencies are in kHz; 0 disables that boost.
+ */
+static bool enabled __read_mostly = true;
+static unsigned int input_boost_ms __read_mostly =
+	CONFIG_DEVFREQ_INPUT_BOOST_DURATION_MS;
+static unsigned int wake_boost_ms __read_mostly =
+	CONFIG_DEVFREQ_WAKE_BOOST_DURATION_MS;
+static unsigned int mif_boost_freq __read_mostly =
+	CONFIG_DEVFREQ_EXYNOS_MIF_BOOST_FREQ;
+static unsigned int mif_max_boost_freq __read_mostly =
+	CONFIG_DEVFREQ_EXYNOS_MIF_MAX_BOOST_FREQ;
+static unsigned int int_boost_freq __read_mostly =
+	CONFIG_DEVFREQ_EXYNOS_INT_BOOST_FREQ;
+static unsigned int int_max_boost_freq __read_mostly =
+	CONFIG_DEVFREQ_EXYNOS_INT_MAX_BOOST_FREQ;
+
+module_param(input_boost_ms, uint, 0644);
+module_param(wake_boost_ms, uint, 0644);
+module_param(mif_boost_freq, uint, 0644);
+module_param(mif_max_boost_freq, uint, 0644);
+module_param(int_boost_freq, uint, 0644);
+module_param(int_max_boost_freq, uint, 0644);
+
 static void __devfreq_boost_kick(struct boost_dev *b)
 {
-	unsigned long flags;
-
-	spin_lock_irqsave(&b->lock, flags);
-	if (!b->boost_freq) {
-		spin_unlock_irqrestore(&b->lock, flags);
+	if (!enabled || !ACCESS_ONCE(*b->boost_freq) ||
+	    !ACCESS_ONCE(input_boost_ms))
 		return;
-	}
-	spin_unlock_irqrestore(&b->lock, flags);
 
 	queue_work(b->wq, &b->input_boost);
 }
@@ -73,12 +94,10 @@ static void __devfreq_boost_kick_max(struct boost_dev *b,
 {
 	unsigned long flags, new_expires;
 
-	spin_lock_irqsave(&b->lock, flags);
-	if (!b->max_boost_freq) {
-		spin_unlock_irqrestore(&b->lock, flags);
+	if (!enabled || !ACCESS_ONCE(*b->max_boost_freq) || !duration_ms)
 		return;
-	}
 
+	spin_lock_irqsave(&b->lock, flags);
 	new_expires = jiffies + b->max_boost_jiffies;
 	if (time_after(b->max_boost_expires, new_expires)) {
 		spin_unlock_irqrestore(&b->lock, flags);
@@ -126,18 +145,13 @@ static void devfreq_input_boost(struct work_struct *work)
 	struct boost_dev *b = container_of(work, typeof(*b), input_boost);
 
 	if (!cancel_delayed_work_sync(&b->input_unboost)) {
-		unsigned long boost_freq, flags;
-
-		spin_lock_irqsave(&b->lock, flags);
-		boost_freq = b->boost_freq;
-		spin_unlock_irqrestore(&b->lock, flags);
-
 		/* Max freq caps (thermal, sysfs) still apply to PM QoS minimums */
-		pm_qos_update_request(&b->input_req, boost_freq);
+		pm_qos_update_request(&b->input_req,
+				      ACCESS_ONCE(*b->boost_freq));
 	}
 
 	queue_delayed_work(b->wq, &b->input_unboost,
-		msecs_to_jiffies(CONFIG_DEVFREQ_INPUT_BOOST_DURATION_MS));
+		msecs_to_jiffies(ACCESS_ONCE(input_boost_ms)));
 }
 
 static void devfreq_input_unboost(struct work_struct *work)
@@ -154,13 +168,8 @@ static void devfreq_max_boost(struct work_struct *work)
 	unsigned long boost_jiffies, flags;
 
 	if (!cancel_delayed_work_sync(&b->max_unboost)) {
-		unsigned long max_boost_freq;
-
-		spin_lock_irqsave(&b->lock, flags);
-		max_boost_freq = b->max_boost_freq;
-		spin_unlock_irqrestore(&b->lock, flags);
-
-		pm_qos_update_request(&b->max_req, max_boost_freq);
+		pm_qos_update_request(&b->max_req,
+				      ACCESS_ONCE(*b->max_boost_freq));
 	}
 
 	spin_lock_irqsave(&b->lock, flags);
@@ -196,7 +205,7 @@ static int fb_notifier_cb(struct notifier_block *nb,
 
 		for (i = 0; i < DEVFREQ_MAX; i++)
 			__devfreq_boost_kick_max(d->devices + i,
-				CONFIG_DEVFREQ_WAKE_BOOST_DURATION_MS);
+				ACCESS_ONCE(wake_boost_ms));
 	} else {
 		devfreq_unboost_all(d);
 	}
@@ -291,6 +300,28 @@ static struct input_handler devfreq_boost_input_handler = {
 	.id_table	= devfreq_boost_ids
 };
 
+static int enabled_set(const char *val, const struct kernel_param *kp)
+{
+	struct df_boost_drv *d = df_boost_drv_g;
+	int ret;
+
+	ret = param_set_bool(val, kp);
+	if (ret || !d)
+		return ret;
+
+	/* Drop any boost in effect right away when disabled */
+	if (!enabled)
+		devfreq_unboost_all(d);
+
+	return 0;
+}
+
+static struct kernel_param_ops enabled_ops = {
+	.set = enabled_set,
+	.get = param_get_bool,
+};
+module_param_cb(enabled, &enabled_ops, &enabled, 0644);
+
 static int __init devfreq_boost_init(void)
 {
 	struct df_boost_drv *d;
@@ -319,15 +350,11 @@ static int __init devfreq_boost_init(void)
 	}
 
 	d->devices[DEVFREQ_EXYNOS_MIF].qos_class = PM_QOS_BUS_THROUGHPUT;
-	d->devices[DEVFREQ_EXYNOS_MIF].boost_freq =
-		CONFIG_DEVFREQ_EXYNOS_MIF_BOOST_FREQ;
-	d->devices[DEVFREQ_EXYNOS_MIF].max_boost_freq =
-		CONFIG_DEVFREQ_EXYNOS_MIF_MAX_BOOST_FREQ;
+	d->devices[DEVFREQ_EXYNOS_MIF].boost_freq = &mif_boost_freq;
+	d->devices[DEVFREQ_EXYNOS_MIF].max_boost_freq = &mif_max_boost_freq;
 	d->devices[DEVFREQ_EXYNOS_INT].qos_class = PM_QOS_DEVICE_THROUGHPUT;
-	d->devices[DEVFREQ_EXYNOS_INT].boost_freq =
-		CONFIG_DEVFREQ_EXYNOS_INT_BOOST_FREQ;
-	d->devices[DEVFREQ_EXYNOS_INT].max_boost_freq =
-		CONFIG_DEVFREQ_EXYNOS_INT_MAX_BOOST_FREQ;
+	d->devices[DEVFREQ_EXYNOS_INT].boost_freq = &int_boost_freq;
+	d->devices[DEVFREQ_EXYNOS_INT].max_boost_freq = &int_max_boost_freq;
 
 	for (i = 0; i < DEVFREQ_MAX; i++) {
 		struct boost_dev *b = d->devices + i;
@@ -335,6 +362,12 @@ static int __init devfreq_boost_init(void)
 		pm_qos_add_request(&b->input_req, b->qos_class, 0);
 		pm_qos_add_request(&b->max_req, b->qos_class, 0);
 	}
+
+	/*
+	 * The panel is already on at boot and the first unblank event can come
+	 * late, so start out awake like cpu_input_boost does.
+	 */
+	d->screen_awake = true;
 
 	devfreq_boost_input_handler.private = d;
 	ret = input_register_handler(&devfreq_boost_input_handler);
