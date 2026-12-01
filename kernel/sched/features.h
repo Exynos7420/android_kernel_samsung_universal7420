@@ -94,20 +94,11 @@ SCHED_FEAT(NUMA,	false)
 SCHED_FEAT(NUMA_FORCE,	false)
 #endif
 
-/*
- * Energy aware scheduling. Use platform energy model to guide scheduling
- * decisions optimizing for energy efficiency.
- */
-SCHED_FEAT(ENERGY_AWARE, true)
 /* EAS prefer_idle experiments (runtime A/B via /sys/kernel/debug/sched_features) */
 SCHED_FEAT(EAS_PREFER_IDLE, true)
 SCHED_FEAT(EAS_IDLE_PREV, false)
 SCHED_FEAT(EAS_IDLE_LITTLE_FIRST, false)
 SCHED_FEAT(EAS_IDLE_SPARE_FIRST, false)
-/* EAS wake-up: spread to an idle CPU instead of packing onto a busy one */
-SCHED_FEAT(EAS_WAKE_SPREAD, true)
-/* A boosted task that no longer fits its cpu moves up without the energy veto */
-SCHED_FEAT(EAS_BOOST_BYPASS, true)
 SCHED_FEAT(WA_IDLE, true)
 SCHED_FEAT(WA_WEIGHT, true)
 SCHED_FEAT(WA_BIAS, true)

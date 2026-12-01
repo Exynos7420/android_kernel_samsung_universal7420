@@ -585,22 +585,6 @@ static void sched_debug_header(struct seq_file *m)
 	SEQ_printf(m, "%-40s: %Ld.%06ld\n", #x, SPLIT_NS(x))
 	PN(ktime);
 	PN(sched_clk);
-#ifdef CONFIG_SMP
-	SEQ_printf(m, "eas_wake_calls                : %ld\n", atomic_long_read(&eas_wake_calls));
-	SEQ_printf(m, "eas_skip_overutil             : %ld\n", atomic_long_read(&eas_skip_overutil));
-	SEQ_printf(m, "eas_no_sd_ea                  : %ld\n", atomic_long_read(&eas_no_sd_ea));
-	SEQ_printf(m, "eas_moved                     : %ld\n", atomic_long_read(&eas_moved));
-	SEQ_printf(m, "eas_kept                      : %ld\n", atomic_long_read(&eas_kept));
-	{
-		static const int utils[] = { 25, 50, 100, 150, 200, 300 };
-		int i;
-
-		for (i = 0; i < ARRAY_SIZE(utils); i++)
-			SEQ_printf(m, "eas_diff_util%-3d big4->little0 : %d   little0->big4 : %d\n",
-				   utils[i], eas_debug_energy_diff(4, 0, utils[i]),
-				   eas_debug_energy_diff(0, 4, utils[i]));
-	}
-#endif
 	PN(cpu_clk);
 	P(jiffies);
 #ifdef CONFIG_HAVE_UNSTABLE_SCHED_CLOCK

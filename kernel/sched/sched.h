@@ -2209,10 +2209,6 @@ static inline unsigned long capacity_curr_of(int cpu)
 {
 	return sched_capacity_curr(cpu);
 }
-/* EAS decision counters (fair.c), printed by /proc/sched_debug */
-extern atomic_long_t eas_wake_calls, eas_skip_overutil, eas_no_sd_ea,
-		     eas_moved, eas_kept;
-extern int eas_debug_energy_diff(int src, int dst, int util);
 #endif /* CONFIG_SMP */
 
 #ifdef CONFIG_CPU_FREQ_GOV_SCHED
