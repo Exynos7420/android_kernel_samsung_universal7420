@@ -10,6 +10,7 @@
 #include <linux/input.h>
 #include <linux/fb.h>
 #include <linux/kthread.h>
+#include <linux/moduleparam.h>
 #include <linux/slab.h>
 #include <linux/version.h>
 
@@ -35,14 +36,33 @@ struct boost_drv {
 
 static struct boost_drv *boost_drv_g __read_mostly;
 
+/*
+ * Runtime tunables, /sys/module/cpu_input_boost/parameters/. The Kconfig values
+ * are only the boot defaults. Frequencies are in kHz; 0 disables that boost.
+ */
+static bool enabled __read_mostly = true;
+static unsigned int input_boost_ms __read_mostly = CONFIG_INPUT_BOOST_DURATION_MS;
+static unsigned int wake_boost_ms __read_mostly = CONFIG_WAKE_BOOST_DURATION_MS;
+static unsigned int input_boost_freq_lp __read_mostly = CONFIG_INPUT_BOOST_FREQ_LP;
+static unsigned int input_boost_freq_perf __read_mostly = CONFIG_INPUT_BOOST_FREQ_PERF;
+static unsigned int max_boost_freq_lp __read_mostly = CONFIG_MAX_BOOST_FREQ_LP;
+static unsigned int max_boost_freq_perf __read_mostly = CONFIG_MAX_BOOST_FREQ_PERF;
+
+module_param(input_boost_ms, uint, 0644);
+module_param(wake_boost_ms, uint, 0644);
+module_param(input_boost_freq_lp, uint, 0644);
+module_param(input_boost_freq_perf, uint, 0644);
+module_param(max_boost_freq_lp, uint, 0644);
+module_param(max_boost_freq_perf, uint, 0644);
+
 static u32 get_input_boost_freq(struct cpufreq_policy *policy)
 {
 	u32 freq;
 
 	if (cpumask_test_cpu(policy->cpu, cpu_lp_mask))
-		freq = CONFIG_INPUT_BOOST_FREQ_LP;
+		freq = ACCESS_ONCE(input_boost_freq_lp);
 	else
-		freq = CONFIG_INPUT_BOOST_FREQ_PERF;
+		freq = ACCESS_ONCE(input_boost_freq_perf);
 
 	return min(freq, policy->max);
 }
@@ -52,9 +72,9 @@ static u32 get_max_boost_freq(struct cpufreq_policy *policy)
 	u32 freq;
 
 	if (cpumask_test_cpu(policy->cpu, cpu_lp_mask))
-		freq = CONFIG_MAX_BOOST_FREQ_LP;
+		freq = ACCESS_ONCE(max_boost_freq_lp);
 	else
-		freq = CONFIG_MAX_BOOST_FREQ_PERF;
+		freq = ACCESS_ONCE(max_boost_freq_perf);
 
 	return min(freq, policy->max);
 }
@@ -87,21 +107,31 @@ static void update_online_cpu_policy(void)
 	/* Only one CPU from each cluster needs to be updated */
 	get_online_cpus();
 	cpu = cpumask_first_and(cpu_lp_mask, cpu_online_mask);
-	cpufreq_update_policy(cpu);
+	if (cpu < nr_cpu_ids)
+		cpufreq_update_policy(cpu);
 	cpu = cpumask_first_and(cpu_perf_mask, cpu_online_mask);
-	cpufreq_update_policy(cpu);
+	if (cpu < nr_cpu_ids)
+		cpufreq_update_policy(cpu);
 	put_online_cpus();
 }
 
 static void __cpu_input_boost_kick(struct boost_drv *b)
 {
+	unsigned int duration_ms = ACCESS_ONCE(input_boost_ms);
+
+	if (!enabled || !duration_ms)
+		return;
+
 	if (get_boost_state(b) & SCREEN_OFF)
 		return;
 
-	set_boost_bit(b, INPUT_BOOST);
-	wake_up(&b->boost_waitq);
+	/* Don't wake the boost kthread when the input boost is already set */
+	if (!(get_boost_state(b) & INPUT_BOOST)) {
+		set_boost_bit(b, INPUT_BOOST);
+		wake_up(&b->boost_waitq);
+	}
 	mod_delayed_work(system_unbound_wq, &b->input_unboost,
-			 msecs_to_jiffies(CONFIG_INPUT_BOOST_DURATION_MS));
+			 msecs_to_jiffies(duration_ms));
 }
 
 void cpu_input_boost_kick(void)
@@ -119,6 +149,9 @@ static void __cpu_input_boost_kick_max(struct boost_drv *b,
 {
 	unsigned long boost_jiffies = msecs_to_jiffies(duration_ms);
 	unsigned long curr_expires, new_expires;
+
+	if (!enabled || !duration_ms)
+		return;
 
 	if (get_boost_state(b) & SCREEN_OFF)
 		return;
@@ -202,26 +235,23 @@ static int cpu_notifier_cb(struct notifier_block *nb,
 
 	state = get_boost_state(b);
 
-	/* Unboost when the screen is off */
-	if (state & SCREEN_OFF) {
-		policy->min = policy->cpuinfo.min_freq;
-		return NOTIFY_OK;
-	}
-
-	/* Boost CPU to max frequency for max boost */
-	if (state & MAX_BOOST) {
-		policy->min = get_max_boost_freq(policy);
-		return NOTIFY_OK;
-	}
-
 	/*
-	 * Boost to policy->max if the boost frequency is higher. When
-	 * unboosting, set policy->min to the absolute min freq for the CPU.
+	 * policy->min arrives here as the userspace scaling_min_freq, which the
+	 * power HAL (libperfmgr) uses for its LAUNCH, CAMERA and LOW_POWER hints.
+	 * Only ever raise it, so that the boost and the HAL take the higher of
+	 * their two minimums, and leave it alone when not boosting. Unboosting
+	 * thus restores exactly what userspace asked for.
 	 */
+	if (!enabled || (state & SCREEN_OFF))
+		return NOTIFY_OK;
+
+	/* Boost CPU to the max-boost frequency for max boost */
+	if (state & MAX_BOOST)
+		policy->min = max(policy->min, get_max_boost_freq(policy));
+
+	/* get_*_boost_freq() clamp the boost to policy->max */
 	if (state & INPUT_BOOST)
-		policy->min = get_input_boost_freq(policy);
-	else
-		policy->min = policy->cpuinfo.min_freq;
+		policy->min = max(policy->min, get_input_boost_freq(policy));
 
 	return NOTIFY_OK;
 }
@@ -240,7 +270,7 @@ static int fb_notifier_cb(struct notifier_block *nb,
 	/* Boost when the screen turns on and unboost when it turns off */
 	if (*blank == FB_BLANK_UNBLANK) {
 		clear_boost_bit(b, SCREEN_OFF);
-		__cpu_input_boost_kick_max(b, CONFIG_WAKE_BOOST_DURATION_MS);
+		__cpu_input_boost_kick_max(b, ACCESS_ONCE(wake_boost_ms));
 	} else {
 		set_boost_bit(b, SCREEN_OFF);
 		wake_up(&b->boost_waitq);
@@ -331,6 +361,31 @@ static struct input_handler cpu_input_boost_input_handler = {
 	.id_table	= cpu_input_boost_ids
 };
 
+static int enabled_set(const char *val, const struct kernel_param *kp)
+{
+	struct boost_drv *b = boost_drv_g;
+	int ret;
+
+	ret = param_set_bool(val, kp);
+	if (ret || !b)
+		return ret;
+
+	/* Drop any boost in effect right away when disabled */
+	if (!enabled) {
+		clear_boost_bit(b, INPUT_BOOST | MAX_BOOST);
+		atomic64_set(&b->max_boost_expires, 0);
+		wake_up(&b->boost_waitq);
+	}
+
+	return 0;
+}
+
+static struct kernel_param_ops enabled_ops = {
+	.set = enabled_set,
+	.get = param_get_bool,
+};
+module_param_cb(enabled, &enabled_ops, &enabled, 0644);
+
 static int __init cpu_input_boost_init(void)
 {
 	struct task_struct *boost_thread;
@@ -371,8 +426,8 @@ static int __init cpu_input_boost_init(void)
 
 	boost_thread = kthread_run(cpu_boost_thread, b, "cpu_boostd");
 	if (IS_ERR(boost_thread)) {
-		pr_err("Failed to start CPU boost thread, err: %ld\n",
-		       PTR_ERR(boost_thread));
+		ret = PTR_ERR(boost_thread);
+		pr_err("Failed to start CPU boost thread, err: %d\n", ret);
 		goto unregister_fb_notif;
 	}
 
