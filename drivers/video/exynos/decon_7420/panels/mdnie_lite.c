@@ -121,6 +121,39 @@ static void mdnie_update_sequence(struct mdnie_info *mdnie, struct mdnie_table *
 	mdnie_write_table(mdnie, table);
 }
 
+/*
+ * Overlay the white point last written to sensorRGB (LiveDisplay colour
+ * calibration / night light) on @table. Called with wrgb_lock held. Only for
+ * the normal scenario tables: accessibility, HMT and Samsung night mode
+ * tables define their own colours.
+ */
+static struct mdnie_table *mdnie_apply_wrgb(struct mdnie_info *mdnie,
+					    struct mdnie_table *table)
+{
+	struct mdnie_scr_info *scr_info = mdnie->tune->scr_info;
+	unsigned int idx = scr_info->index;
+
+	if (!mdnie->wrgb_user_set || IS_ACCESSIBILITY(mdnie->accessibility) ||
+	    IS_HMT(mdnie->hmt_mode) || IS_NIGHT_MODE(mdnie->night_mode))
+		return table;
+
+	if (table != &mdnie->table_buffer) {
+		if (table->seq[idx].len > sizeof(mdnie->sequence_buffer))
+			return table;
+		memcpy(&mdnie->table_buffer, table, sizeof(struct mdnie_table));
+		memcpy(mdnie->sequence_buffer, table->seq[idx].cmd, table->seq[idx].len);
+		mdnie->table_buffer.seq[idx].cmd = mdnie->sequence_buffer;
+	} else if (mdnie->table_buffer.seq[idx].cmd != mdnie->sequence_buffer) {
+		/* trans-dimming copy of another sequence: don't touch the static table */
+		return table;
+	}
+	mdnie->table_buffer.seq[idx].cmd[scr_info->wr] = (unsigned char)mdnie->wrgb_user.r;
+	mdnie->table_buffer.seq[idx].cmd[scr_info->wg] = (unsigned char)mdnie->wrgb_user.g;
+	mdnie->table_buffer.seq[idx].cmd[scr_info->wb] = (unsigned char)mdnie->wrgb_user.b;
+
+	return &mdnie->table_buffer;
+}
+
 static void mdnie_update(struct mdnie_info *mdnie)
 {
 	struct mdnie_table *table = NULL;
@@ -131,8 +164,10 @@ static void mdnie_update(struct mdnie_info *mdnie)
 		return;
 	}
 
+	mutex_lock(&mdnie->wrgb_lock);
 	table = mdnie_find_table(mdnie);
 	if (!IS_ERR_OR_NULL(table) && !IS_ERR_OR_NULL(table->name)) {
+		table = mdnie_apply_wrgb(mdnie, table);
 		mdnie_update_sequence(mdnie, table);
 		dev_info(mdnie->dev, "%s\n", table->name);
 
@@ -140,6 +175,7 @@ static void mdnie_update(struct mdnie_info *mdnie)
 		mdnie->wrgb_current.g = table->seq[scr_info->index].cmd[scr_info->wg];
 		mdnie->wrgb_current.b = table->seq[scr_info->index].cmd[scr_info->wb];
 	}
+	mutex_unlock(&mdnie->wrgb_lock);
 }
 
 static void update_color_position(struct mdnie_info *mdnie, unsigned int idx)
@@ -459,30 +495,31 @@ static ssize_t sensorRGB_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
 {
 	struct mdnie_info *mdnie = dev_get_drvdata(dev);
-	struct mdnie_table *table = NULL;
 	unsigned int white_r, white_g, white_b;
 	int ret;
-	struct mdnie_scr_info *scr_info = mdnie->tune->scr_info;
 
 	ret = sscanf(buf, "%8d %8d %8d", &white_r, &white_g, &white_b);
-	if (ret < 0)
-		return ret;
+	if (ret != 3)
+		return -EINVAL;
+	if (white_r > 255 || white_g > 255 || white_b > 255)
+		return -EINVAL;
 
-	if (mdnie->enable) {
-		dev_info(dev, "%s: %d, %d, %d\n", __func__, white_r, white_g, white_b);
+	dev_info(dev, "%s: %d, %d, %d\n", __func__, white_r, white_g, white_b);
 
-		table = mdnie_find_table(mdnie);
+	/*
+	 * Remember the white point even while the panel is off: the fb unblank
+	 * path (mdnie_update) re-applies it, so a write racing with screen-on
+	 * is no longer lost or overwritten by the default table.
+	 */
+	mutex_lock(&mdnie->wrgb_lock);
+	mdnie->wrgb_user.r = white_r;
+	mdnie->wrgb_user.g = white_g;
+	mdnie->wrgb_user.b = white_b;
+	mdnie->wrgb_user_set = 1;
+	mutex_unlock(&mdnie->wrgb_lock);
 
-		memcpy(&mdnie->table_buffer, table, sizeof(struct mdnie_table));
-		memcpy(&mdnie->sequence_buffer, table->seq[scr_info->index].cmd, table->seq[scr_info->index].len);
-		mdnie->table_buffer.seq[scr_info->index].cmd = mdnie->sequence_buffer;
-
-		mdnie->table_buffer.seq[scr_info->index].cmd[scr_info->wr] = mdnie->wrgb_current.r = (unsigned char)white_r;
-		mdnie->table_buffer.seq[scr_info->index].cmd[scr_info->wg] = mdnie->wrgb_current.g = (unsigned char)white_g;
-		mdnie->table_buffer.seq[scr_info->index].cmd[scr_info->wb] = mdnie->wrgb_current.b = (unsigned char)white_b;
-
-		mdnie_update_sequence(mdnie, &mdnie->table_buffer);
-	}
+	if (mdnie->enable)
+		mdnie_update(mdnie);
 
 	return count;
 }
@@ -767,6 +804,7 @@ int mdnie_register(struct device *p, void *data, mdnie_w w, mdnie_r r, unsigned 
 	mdnie->tune = tune;
 
 	mutex_init(&mdnie->lock);
+	mutex_init(&mdnie->wrgb_lock);
 	mutex_init(&mdnie->dev_lock);
 
 	dev_set_drvdata(mdnie->dev, mdnie);

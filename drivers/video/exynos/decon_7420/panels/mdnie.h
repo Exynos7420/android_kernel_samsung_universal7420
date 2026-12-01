@@ -176,6 +176,9 @@ struct mdnie_info {
 	struct notifier_block	fb_notif;
 
 	struct rgb_info		wrgb_current;
+	struct rgb_info		wrgb_user;	/* last sensorRGB write (LiveDisplay) */
+	unsigned int		wrgb_user_set;
+	struct mutex		wrgb_lock;	/* table_buffer users outside find_table */
 
 	unsigned int disable_trans_dimming;
 	unsigned int night_mode_level;
