@@ -1081,6 +1081,9 @@ static void kbase_jit_allocate_finish(struct kbase_jd_atom *katom)
 
 	lockdep_assert_held(&katom->kctx->jctx.lock);
 
+	if (WARN_ON(!katom->softjob_data))
+		return;
+
 	/* Remove atom from jit_atoms_head list */
 	list_del(&katom->jit_node);
 
@@ -1116,15 +1119,6 @@ static void kbase_jit_free_process(struct kbase_jd_atom *katom)
 		katom->event_code = BASE_JD_EVENT_JOB_INVALID;
 		return;
 	}
-
-	/*
-	 * If the ID is valid but the allocation request failed still succeed
-	 * this soft job but don't try and free the allocation.
-	 */
-	if (kctx->jit_alloc[id] != (struct kbase_va_region *) -1)
-		kbase_jit_free(kctx, kctx->jit_alloc[id]);
-
-	kctx->jit_alloc[id] = NULL;
 }
 
 static void kbasep_jit_free_finish_worker(struct work_struct *work)
@@ -1147,10 +1141,26 @@ static void kbase_jit_free_finish(struct kbase_jd_atom *katom)
 {
 	struct list_head *i, *tmp;
 	struct kbase_context *kctx = katom->kctx;
+	u8 id = kbase_jit_free_get_id(katom);
 
 	lockdep_assert_held(&kctx->jctx.lock);
 	/* Remove this atom from the kctx->jit_atoms_head list */
 	list_del(&katom->jit_node);
+
+	/*
+	 * The free is done here rather than in kbase_jit_free_process() so
+	 * that it also happens when the atom fails because of a dependency.
+	 */
+	if ((id != 0) && (kctx->jit_alloc[id] != NULL)) {
+		/*
+		 * If the ID is valid but the allocation request failed still
+		 * succeed this soft job but don't try and free the allocation.
+		 */
+		if (kctx->jit_alloc[id] != (struct kbase_va_region *) -1)
+			kbase_jit_free(kctx, kctx->jit_alloc[id]);
+
+		kctx->jit_alloc[id] = NULL;
+	}
 
 	list_for_each_safe(i, tmp, &kctx->jit_pending_alloc) {
 		struct kbase_jd_atom *pending_atom = list_entry(i,
