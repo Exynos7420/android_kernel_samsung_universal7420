@@ -834,6 +834,7 @@ int kbase_mmu_insert_single_page(struct kbase_context *kctx, u64 vpfn,
 	/* In case the insert_single_page only partially completes we need to be
 	 * able to recover */
 	bool recover_required = false;
+	u64 start_vpfn = vpfn;
 	u64 recover_vpfn = vpfn;
 	size_t recover_count = 0;
 	size_t remain = nr;
@@ -938,12 +939,12 @@ int kbase_mmu_insert_single_page(struct kbase_context *kctx, u64 vpfn,
 		recover_count += count;
 	}
 	mutex_unlock(&kctx->mmu_lock);
-	kbase_mmu_flush_invalidate(kctx, vpfn, nr, false);
+	kbase_mmu_flush_invalidate(kctx, start_vpfn, nr, false);
 	return 0;
 
 fail_unlock:
 	mutex_unlock(&kctx->mmu_lock);
-	kbase_mmu_flush_invalidate(kctx, vpfn, nr, false);
+	kbase_mmu_flush_invalidate(kctx, start_vpfn, nr, false);
 	return err;
 }
 
@@ -1321,6 +1322,7 @@ KBASE_EXPORT_TEST_API(kbase_mmu_disable);
 int kbase_mmu_teardown_pages(struct kbase_context *kctx, u64 vpfn, size_t nr)
 {
 	phys_addr_t pgd;
+	u64 start_vpfn = vpfn;
 	size_t requested_nr = nr;
 	struct kbase_mmu_mode const *mmu_mode;
 	int err = -EFAULT;
@@ -1432,7 +1434,7 @@ next:
 	err = 0;
 out:
 	mutex_unlock(&kctx->mmu_lock);
-	kbase_mmu_flush_invalidate(kctx, vpfn, requested_nr, true);
+	kbase_mmu_flush_invalidate(kctx, start_vpfn, requested_nr, true);
 	return err;
 }
 
