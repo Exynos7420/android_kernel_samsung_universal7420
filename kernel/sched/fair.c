@@ -4781,45 +4781,6 @@ energy_diff(struct energy_env *eenv)
 #define energy_diff(eenv) __energy_diff(eenv)
 #endif
 
-/*
- * EAS placement helpers (original code). Upstream EAS gets these from later
- * patches (rd->max_cpu_capacity, the over-utilization "tipping point" flag,
- * cpu_capacity) that are not backported; this is the minimal 3.10 version
- * built on the Stage 1 signals.
- */
-/* cpu_overutilized(): mainline's (2802bf3cd936), defined before enqueue_task_fair() */
-/* True if any cpu is above the tipping point: EAS then steps aside. */
-static bool system_overutilized(void)
-{
-	int cpu;
-
-	for_each_online_cpu(cpu)
-		if (cpu_overutilized(cpu))
-			return true;
-	return false;
-}
-
-static inline unsigned long boosted_task_util(struct task_struct *task);
-
-static inline bool __task_fits(struct task_struct *p, int cpu, int util)
-{
-	util += boosted_task_util(p);
-
-	return (capacity_of(cpu) * SCHED_CAPACITY_SCALE) >
-	       (util * capacity_margin);
-}
-
-static inline bool task_fits_max(struct task_struct *p, int cpu)
-{
-	unsigned long capacity = capacity_orig_of(cpu);
-
-	/* Stage 1 normalises the most capable cpu to SCHED_CAPACITY_SCALE */
-	if (capacity >= SCHED_CAPACITY_SCALE)
-		return true;
-
-	return __task_fits(p, cpu, 0);
-}
-
 /* Diagnostic: energy change if util_delta moves from src to dst (see sched_debug). */
 int eas_debug_energy_diff(int src, int dst, int util)
 {
@@ -5728,155 +5689,6 @@ static int find_idle_target(struct task_struct *p)
 }
 #endif /* CONFIG_CGROUP_SCHEDTUNE */
 
-static int energy_aware_wake_cpu(struct task_struct *p, int target)
-{
-	struct sched_domain *sd;
-	struct sched_group *sg, *sg_target;
-	int target_max_cap = INT_MAX;
-	int target_cpu = task_cpu(p);
-	unsigned long task_util_boosted, new_util;
-	bool idle_found = false;
-	int i;
-
-	sd = rcu_dereference(per_cpu(sd_ea, task_cpu(p)));
-
-	if (!sd)
-		return target;
-
-#ifdef CONFIG_CGROUP_SCHEDTUNE
-	if (sched_feat(EAS_PREFER_IDLE) && schedtune_prefer_idle(p) > 0) {
-		int idle_target = find_idle_target(p);
-
-		if (idle_target >= 0)
-			return idle_target;
-	}
-#endif
-
-	sg = sd->groups;
-	sg_target = sg;
-
-	/*
-	 * Find group with sufficient capacity. We only get here if no cpu is
-	 * overutilized. We may end up overutilizing a cpu by adding the task,
-	 * but that should not be any worse than select_idle_sibling().
-	 * load_balance() should sort it out later as we get above the tipping
-	 * point.
-	 */
-	do {
-		/* Assuming all cpus are the same in group */
-		int max_cap_cpu = group_first_cpu(sg);
-
-		/*
-		 * Assume smaller max capacity means more energy-efficient.
-		 * Ideally we should query the energy model for the right
-		 * answer but it easily ends up in an exhaustive search.
-		 */
-		if (capacity_of(max_cap_cpu) < target_max_cap &&
-		    task_fits_max(p, max_cap_cpu)) {
-			sg_target = sg;
-			target_max_cap = capacity_of(max_cap_cpu);
-		}
-	} while (sg = sg->next, sg != sd->groups);
-
-	task_util_boosted = boosted_task_util(p);
-
-	/*
-	 * Spread, don't pack: waking a task onto a CPU that is already running
-	 * something makes it wait on the runqueue (measured: UI threads waited
-	 * 2-2.5x longer under EAS than under HMP). If the previous CPU is idle
-	 * and the task fits, stay there (warm, already clocked); otherwise take
-	 * the first idle CPU of the chosen group on which it fits.
-	 */
-	if (sched_feat(EAS_WAKE_SPREAD)) {
-		int prev = task_cpu(p);
-
-		if (cpumask_test_cpu(prev, sched_group_span(sg_target)) &&
-		    cpumask_test_cpu(prev, &p->cpus_allowed) && idle_cpu(prev) &&
-		    cpu_util(prev) + task_util_boosted <= capacity_orig_of(prev))
-			return prev;
-
-		for_each_cpu_and(i, &p->cpus_allowed, sched_group_span(sg_target)) {
-			if (idle_cpu(i) &&
-			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
-				target_cpu = i;
-				idle_found = true;
-				break;
-			}
-		}
-	}
-
-	/* Find cpu with sufficient capacity */
-	if (!idle_found)
-	for_each_cpu_and(i, &p->cpus_allowed, sched_group_span(sg_target)) {
-		/*
-		 * p's blocked utilization is still accounted for on prev_cpu
-		 * so prev_cpu will receive a negative bias due to the double
-		 * accounting. However, the blocked utilization may be zero.
-		 */
-		new_util = cpu_util(i) + task_util_boosted;
-
-		/*
-		 * Ensure minimum capacity to grant the required boost.
-		 * The target CPU can be already at a capacity level higher
-		 * than the one required to boost the task.
-		 */
-		if (new_util > capacity_orig_of(i))
-			continue;
-
-		if (new_util < capacity_curr_of(i)) {
-			target_cpu = i;
-			if (cpu_rq(i)->nr_running)
-				break;
-		}
-
-		/* cpu has capacity at higher OPP, keep it as fallback */
-		if (target_cpu == task_cpu(p))
-			target_cpu = i;
-	}
-
-	/*
-	 * The group has no idle CPU: if some other CPU in the system is idle
-	 * and the task fits there, use it rather than queueing behind work.
-	 */
-	if (sched_feat(EAS_WAKE_SPREAD) && !idle_found && !idle_cpu(target_cpu)) {
-		for_each_cpu(i, &p->cpus_allowed) {
-			if (cpu_online(i) && idle_cpu(i) &&
-			    cpu_util(i) + task_util_boosted <= capacity_orig_of(i)) {
-				return i;
-			}
-		}
-	}
-
-	/* an idle target for a task leaving a busy cpu: latency first */
-	if (idle_found && !idle_cpu(task_cpu(p)))
-		return target_cpu;
-
-	if (target_cpu != task_cpu(p)) {
-		struct energy_env eenv = {
-			.util_delta	= task_util(p),
-			.src_cpu	= task_cpu(p),
-			.dst_cpu	= target_cpu,
-			.task		= p,
-		};
-
-		/* Not enough spare capacity on previous cpu */
-		if (cpu_overutilized(task_cpu(p)))
-			return target_cpu;
-
-		/*
-		 * The (boosted) task does not fit the previous cpu any more:
-		 * the boost asks for performance, so don't let the energy
-		 * estimate keep it on a cpu that is too small for it.
-		 */
-		if (sched_feat(EAS_BOOST_BYPASS) && !task_fits_max(p, task_cpu(p)))
-			return target_cpu;
-
-		if (energy_diff(&eenv) >= 0)
-			return task_cpu(p);
-	}
-
-	return target_cpu;
-}
 
 
 /*
@@ -6111,13 +5923,33 @@ compute_energy(struct task_struct *p, int dst_cpu, struct perf_domain *pd)
  * let's keep things simple by re-using the existing slow path.
  */
 
+/*
+ * prefer_idle (schedtune.prefer_idle, top-app on Android): latency first. Like
+ * android's EAS (find_best_target() case A; android-4.19's
+ * select_cpu_candidates() with EAS_PREFER_IDLE), such a task gets an idle CPU
+ * on which its boosted utilization fits (find_idle_target(), unchanged from the
+ * 3.18 path) instead of the energy-based choice. Only while the root domain is
+ * not overutilized, as before (the 3.18 path ran it from energy_aware_wake_cpu()
+ * under !system_overutilized()); otherwise the regular wake-up path spreads
+ * anyway. Returns -1 when not applicable or when no CPU fits.
+ */
+static int eas_prefer_idle_cpu(struct task_struct *p, int this_cpu)
+{
+#ifdef CONFIG_CGROUP_SCHEDTUNE
+	if (sched_feat(EAS_PREFER_IDLE) && schedtune_prefer_idle(p) > 0 &&
+	    !READ_ONCE(cpu_rq(this_cpu)->rd->overutilized))
+		return find_idle_target(p);
+#endif
+	return -1;
+}
+
 static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 {
 	unsigned long prev_energy = ULONG_MAX, best_energy = ULONG_MAX;
 	struct root_domain *rd = cpu_rq(smp_processor_id())->rd;
 	int cpu, best_energy_cpu = prev_cpu;
 	struct perf_domain *head, *pd;
-	unsigned long cpu_cap, util;
+	unsigned long cpu_cap, util, boosted_util;
 	struct sched_domain *sd;
 
 	rcu_read_lock();
@@ -6140,6 +5972,17 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 	if (!task_util_est(p))
 		goto unlock;
 
+	/*
+	 * schedtune: a CPU is a candidate only if it can also grant the boosted
+	 * utilization of the task (android find_best_target()'s min_util): a
+	 * boosted task is kept off CPUs that are too small for its boost, and
+	 * prev_cpu is not kept when it fails that test. The energy itself is
+	 * estimated with the real (unboosted) utilization, as in android-4.19;
+	 * the boost reaches the frequency through schedutil
+	 * (sched_boosted_cpu_util()).
+	 */
+	boosted_util = boosted_task_util(p);
+
 	for (; pd; pd = pd->next) {
 		unsigned long cur_energy, spare_cap, max_spare_cap = 0;
 		int max_spare_cap_cpu = -1;
@@ -6151,7 +5994,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 			/* Skip CPUs that will be overutilized. */
 			util = cpu_util_next(cpu, p, cpu);
 			cpu_cap = capacity_of(cpu);
-			if (cpu_cap * 1024 < util * capacity_margin)
+			if (cpu_cap * 1024 < max(util, boosted_util) * capacity_margin)
 				continue;
 
 			/* Always use prev_cpu as a candidate. */
@@ -6227,7 +6070,9 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 		record_wakee(p);
 
 		if (sched_energy_enabled()) {
-			new_cpu = find_energy_efficient_cpu(p, prev_cpu);
+			new_cpu = eas_prefer_idle_cpu(p, cpu);
+			if (new_cpu < 0)
+				new_cpu = find_energy_efficient_cpu(p, prev_cpu);
 			if (new_cpu >= 0)
 				return new_cpu;
 			new_cpu = prev_cpu;
@@ -6238,24 +6083,6 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 	}
 
 	rcu_read_lock();
-
-	/*
-	 * Energy-aware wake-up placement (adapted for 3.10 from the 3.18 hunk):
-	 * when ENERGY_AWARE is on and no cpu is over-utilized, let the energy
-	 * model pick the cpu; otherwise fall through to the normal path. This runs
-	 * before the domain walk, which calls wake_affine() since f1d88b446818.
-	 */
-	if (energy_aware() && (sd_flag & SD_BALANCE_WAKE)) {
-		atomic_long_inc(&eas_wake_calls);
-		if (!system_overutilized()) {
-			if (!rcu_dereference(per_cpu(sd_ea, task_cpu(p))))
-				atomic_long_inc(&eas_no_sd_ea);
-			new_cpu = energy_aware_wake_cpu(p, prev_cpu);
-			atomic_long_inc(new_cpu != task_cpu(p) ? &eas_moved : &eas_kept);
-			goto unlock;
-		}
-		atomic_long_inc(&eas_skip_overutil);
-	}
 
 	for_each_domain(cpu, tmp) {
 		if (!(tmp->flags & SD_LOAD_BALANCE))
@@ -6291,7 +6118,6 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 		if (want_affine)
 			current->recent_used_cpu = cpu;
 	}
-unlock:
 	rcu_read_unlock();
 
 	return new_cpu;
