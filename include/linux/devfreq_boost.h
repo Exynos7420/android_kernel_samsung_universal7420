@@ -13,6 +13,13 @@ enum df_device {
 	DEVFREQ_MAX
 };
 
+/*
+ * GPU min clock (MHz) for the input boost, 0 releases it. Implemented by the
+ * Exynos Mali platform code; devfreq_boost has a weak fallback for GPU
+ * drivers that lack it.
+ */
+int gpu_dvfs_input_boost_lock(int clock);
+
 #ifdef CONFIG_DEVFREQ_BOOST
 void devfreq_boost_kick(enum df_device device);
 void devfreq_boost_kick_max(enum df_device device, unsigned int duration_ms);

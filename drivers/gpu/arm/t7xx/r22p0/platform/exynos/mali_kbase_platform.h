@@ -83,6 +83,7 @@ typedef enum {
 #endif /* CONFIG_CPU_THERMAL_IPA */
 	BOOST_LOCK,
 	PMQOS_LOCK,
+	INPUT_BOOST_LOCK,
 	NUMBER_LOCK
 } gpu_dvfs_lock_type;
 
