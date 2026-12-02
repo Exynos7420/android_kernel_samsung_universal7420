@@ -4147,26 +4147,9 @@ static int sched_idle_cpu(int cpu)
  * increased. Here we update the fair scheduling stats and
  * then put the task into the rbtree:
  */
-static inline unsigned long cpu_util(int cpu);
-static inline unsigned long boosted_cpu_util(int cpu);
-
-static void update_capacity_of(int cpu)
-{
-	unsigned long req_cap;
-
-	if (!sched_freq())
-		return;
-
-	/* Convert scale-invariant capacity to cpu. */
-	req_cap = boosted_cpu_util(cpu);
-	req_cap = req_cap * SCHED_CAPACITY_SCALE / capacity_orig_of(cpu);
-	set_cfs_cpu_capacity(cpu, true, req_cap);
-}
-
 static void
 enqueue_task_fair(struct rq *rq, struct task_struct *p, int flags)
 {
-	int task_new = flags & ENQUEUE_WAKEUP_NEW;
 	int task_wakeup = flags & ENQUEUE_WAKEUP;
 	struct cfs_rq *cfs_rq;
 	struct sched_entity *se = &p->se;
@@ -4267,16 +4250,6 @@ enqueue_throttle:
 	 */
 	schedtune_enqueue_task(p, cpu_of(rq));
 
-	/*
-	 * We want to potentially trigger a freq switch
-	 * request only for tasks that are waking up; this is
-	 * because we get here also during load balancing, but
-	 * in these cases it seems wise to trigger as single
-	 * request after load balancing is done.
-	 */
-	if (!se && (task_new || task_wakeup))
-		update_capacity_of(cpu_of(rq));
-
 	if (cfs_bandwidth_used()) {
 		/*
 		 * When bandwidth control is enabled; the cfs_rq_throttled()
@@ -4373,21 +4346,6 @@ dequeue_throttle:
 	 * selection of the OPP.
 	 */
 	schedtune_dequeue_task(p, cpu_of(rq));
-
-	/*
-	 * We want to potentially trigger a freq switch
-	 * request only for tasks that are going to sleep;
-	 * this is because we get here also during load
-	 * balancing, but in these cases it seems wise to
-	 * trigger as single request after load balancing is
-	 * done.
-	 */
-	if (!se && task_sleep) {
-		if (rq->cfs.nr_running)
-			update_capacity_of(cpu_of(rq));
-		else if (sched_freq())
-			set_cfs_cpu_capacity(cpu_of(rq), false, 0);
-	}
 
 	util_est_update(&rq->cfs, p, task_sleep);
 	hrtick_update(rq);
@@ -6767,8 +6725,6 @@ static void attach_one_task(struct rq *rq, struct task_struct *p)
 	rq_lock(rq, &rf);
 	update_rq_clock(rq);
 	attach_task(rq, p);
-	/* cpufreq_sched: potentially raise the target cpu's OPP */
-	update_capacity_of(cpu_of(rq));
 	rq_unlock(rq, &rf);
 }
 
@@ -6791,9 +6747,6 @@ static void attach_tasks(struct lb_env *env)
 
 		attach_task(env->dst_rq, p);
 	}
-
-	/* cpufreq_sched: potentially raise env->dst_cpu's OPP */
-	update_capacity_of(env->dst_cpu);
 
 	rq_unlock(env->dst_rq, &rf);
 }
@@ -8616,15 +8569,6 @@ more_balance:
 		 * See task_rq_lock() family for the details.
 		 */
 
-		/*
-		 * cpufreq_sched: we don't trigger freq changes from
-		 * {en,de}queue_task_fair() during load balancing, so do it
-		 * here. Potentially lower src_cpu's OPP (with busiest->lock
-		 * held); attach_tasks() raises dst_cpu's.
-		 */
-		if (cur_ld_moved)
-			update_capacity_of(env.src_cpu);
-
 		rq_unlock(busiest, &rf);
 
 		if (cur_ld_moved) {
@@ -8927,11 +8871,6 @@ static int active_load_balance_cpu_stop(void *data)
 		p = detach_one_task(&env);
 		if (p) {
 			schedstat_inc(sd->alb_pushed);
-			/*
-			 * cpufreq_sched: potentially lower src_cpu's OPP;
-			 * attach_one_task() raises the target's.
-			 */
-			update_capacity_of(env.src_cpu);
 			/* Active balancing done, reset the failure counter. */
 			sd->nr_balance_failed = 0;
 		} else {
@@ -9561,7 +9500,6 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 	int this_cpu = this_rq->cpu;
 	struct sched_domain *sd;
 	int pulled_task = 0;
-	long removed_util = 0;
 	u64 curr_cost = 0;
 
 	update_misfit_status(NULL, this_rq);
@@ -9598,18 +9536,6 @@ static int sched_balance_newidle(struct rq *this_rq, struct rq_flags *rf)
 	}
 
 	raw_spin_unlock(&this_rq->lock);
-
-	/*
-	 * If removed.util_avg is !0 we most probably migrated some task away
-	 * from this_cpu. In this case we might be willing to trigger an OPP
-	 * update, but we want to do so only if we don't find anybody else to
-	 * pull here (we will trigger an OPP update with the pulled task's
-	 * enqueue anyway).
-	 *
-	 * Record removed_util before calling update_blocked_averages, and use
-	 * it below (before returning) to see if an OPP update is required.
-	 */
-	removed_util = READ_ONCE(this_rq->cfs.removed.util_avg);
 
 	update_blocked_averages(this_cpu);
 	rcu_read_lock();
@@ -9660,14 +9586,6 @@ out:
 	 */
 	if (this_rq->cfs.h_nr_running && !pulled_task)
 		pulled_task = 1;
-
-	if (!pulled_task && removed_util) {
-		/*
-		 * No task pulled and someone has been migrated away.
-		 * Good case to trigger an OPP update.
-		 */
-		update_capacity_of(this_cpu);
-	}
 
 	/* Move the next balance forward */
 	if (time_after(this_rq->next_balance, next_balance))
