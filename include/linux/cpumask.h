@@ -94,8 +94,6 @@ extern const struct cpumask *const cpu_perf_mask;
 /* platform big/LITTLE sets, see arch/arm64/kernel/topology.c (not HMP-only) */
 extern struct cpumask hmp_slow_cpu_mask;
 extern struct cpumask hmp_fast_cpu_mask;
-#define num_hmp_fast_cpus()	cpumask_weight(&hmp_fast_cpu_mask)
-#define num_hmp_slow_cpus()	cpumask_weight(&hmp_slow_cpu_mask)
 #define cpu_online(cpu)		cpumask_test_cpu((cpu), cpu_online_mask)
 #define cpu_possible(cpu)	cpumask_test_cpu((cpu), cpu_possible_mask)
 #define cpu_present(cpu)	cpumask_test_cpu((cpu), cpu_present_mask)
