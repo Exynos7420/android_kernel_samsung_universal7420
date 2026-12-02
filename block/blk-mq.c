@@ -1984,6 +1984,7 @@ static int blk_mq_hctx_dead_notify(struct notifier_block *nb,
 
 static struct notifier_block blk_mq_hctx_dead_nb = {
 	.notifier_call	= blk_mq_hctx_dead_notify,
+	.priority	= -11,	/* after the priority-0 CPU_DEAD notifiers (timers, hrtimers, RCU) */
 };
 
 static void blk_mq_remove_cpuhp(struct blk_mq_hw_ctx *hctx)
