@@ -2622,12 +2622,7 @@ static inline bool uclamp_rq_is_idle(struct rq *rq)
 #  define arch_scale_freq_invariant()	true
 # endif
 #else
-/*
- * 3.10 tree: sched_cpu_util() already returns utilization on the 0..capacity
- * scale (frequency- and cpu-invariant, see EAS stage 1), so schedutil should
- * scale against the maximum frequency rather than the current one.
- */
-# define arch_scale_freq_invariant()	true
+# define arch_scale_freq_invariant()	false
 #endif
 
 #ifdef CONFIG_SMP
