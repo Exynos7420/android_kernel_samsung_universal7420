@@ -1905,7 +1905,7 @@ repeat:
 			err = PTR_ERR(bio);
 			goto fail;
 		}
-		bio->bi_rw = READ_SYNC;
+		bio_set_op_attrs(bio, REQ_OP_READ, READ_SYNC);
 		if (bio_add_page(bio, page, PAGE_SIZE, 0) < PAGE_SIZE) {
 			bio_put(bio);
 			err = -EFAULT;

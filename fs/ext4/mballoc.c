@@ -2920,7 +2920,6 @@ void ext4_process_freed_data(struct super_block *sb, tid_t commit_tid)
 	struct bio *discard_bio = NULL;
 	struct list_head freed_data_list;
 	struct list_head *cut_pos = NULL;
-	int type = REQ_WRITE | REQ_DISCARD | REQ_PRIO;
 	int err;
 
 	INIT_LIST_HEAD(&freed_data_list);
@@ -2954,7 +2953,6 @@ void ext4_process_freed_data(struct super_block *sb, tid_t commit_tid)
 		}
 
 		if (discard_bio) {
-			discard_bio->bi_rw |= type;
 			submit_bio_wait(discard_bio);
 			bio_put(discard_bio);
 		}

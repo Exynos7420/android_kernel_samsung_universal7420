@@ -341,7 +341,7 @@ void ext4_io_submit(struct ext4_io_submit *io)
 
 	if (bio) {
 		bio_get(io->io_bio);
-		io->io_bio->bi_rw |= io->io_op;
+		bio_set_op_attrs(io->io_bio, REQ_OP_WRITE, io->io_op_flags);
 		submit_bio(io->io_bio);
 		bio_put(io->io_bio);
 	}
@@ -351,7 +351,7 @@ void ext4_io_submit(struct ext4_io_submit *io)
 void ext4_io_submit_init(struct ext4_io_submit *io,
 			 struct writeback_control *wbc)
 {
-	io->io_op = (wbc->sync_mode == WB_SYNC_ALL ?  WRITE_SYNC : WRITE);
+	io->io_op_flags = (wbc->sync_mode == WB_SYNC_ALL ?  WRITE_SYNC : 0);
 	io->io_bio = NULL;
 	io->io_end = NULL;
 }

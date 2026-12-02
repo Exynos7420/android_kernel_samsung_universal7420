@@ -257,7 +257,7 @@ static inline void __sdfat_submit_bio_write(struct bio *bio,
 	int write_flags = wbc_to_write_flags(wbc);
 
 	/* block layer backport: submit_bio() takes only the bio (4.8), though the version stays 3.10 */
-	bio->bi_rw |= WRITE | write_flags;
+	bio_set_op_attrs(bio, REQ_OP_WRITE, write_flags);
 	submit_bio(bio);
 }
 
