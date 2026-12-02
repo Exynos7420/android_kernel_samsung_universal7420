@@ -42,11 +42,6 @@ config SCHED_HP_EVENT
 	depends on EXYNOS_HOTPLUG_GOVERNOR
 	default y
 
-config HP_EVENT_THREAD_GROUP
-	bool "Gathres thread group information"
-	depends on SCHED_HP_EVENT && SCHED_HMP
-	default n
-
 config HP_EVENT_HMP_SYSTEM_LOAD
 	bool "Gathres system load information"
 	depends on SCHED_HP_EVENT && SCHED_HMP
