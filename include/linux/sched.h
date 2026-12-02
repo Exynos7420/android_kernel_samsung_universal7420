@@ -1089,7 +1089,7 @@ bool cpus_share_cache(int this_cpu, int that_cpu);
 
 /*
  * The HMP scheduler is gone (EAS): the Samsung boost hooks in cpufreq, the
- * input booster and devfreq are no-ops; boosting is done by schedtune/uclamp.
+ * input booster and devfreq are no-ops; boosting is done by uclamp.
  */
 static inline int set_hmp_boost(int enable) { return 0; }
 static inline int set_hmp_semiboost(int enable) { return 0; }
