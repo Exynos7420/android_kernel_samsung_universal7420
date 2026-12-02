@@ -235,6 +235,57 @@ static unsigned int get_cpu_frequency(unsigned int cpu, unsigned long level)
 	return freq;
 }
 
+/*
+ * Thermal frequency caps per CPU (0: none). Two independent clamps limit the
+ * cluster frequency for thermal reasons: the cpufreq cooling devices (thermal
+ * zone trips, cpufreq_apply_cooling()) and the Exynos IPA arbiter
+ * (ipa_set_clamp()). The scheduler's thermal pressure follows the lower one:
+ * pressure = arch_scale_cpu_capacity(cpu) - capacity at the capped frequency.
+ */
+static DEFINE_PER_CPU(unsigned int [NR_THERMAL_CAPS], thermal_cap_freq);
+static DEFINE_MUTEX(thermal_cap_lock);
+
+void cpufreq_cooling_set_thermal_cap(enum thermal_cap_source src,
+				     const struct cpumask *cpus,
+				     unsigned int freq)
+{
+	unsigned int cpu, first = cpumask_first(cpus), max_freq = 0, cap;
+	unsigned long max_capacity, capacity;
+	int i;
+
+	if (first >= nr_cpu_ids)
+		return;
+
+	mutex_lock(&thermal_cap_lock);
+
+	for_each_cpu(cpu, cpus)
+		per_cpu(thermal_cap_freq, cpu)[src] = freq;
+
+	/*
+	 * cooling level 0 is the highest valid frequency, cpuinfo.max_freq; the
+	 * table is only registered for the current policy->cpu of the cluster
+	 */
+	for_each_cpu(cpu, cpus) {
+		max_freq = get_cpu_frequency(cpu, 0);
+		if (max_freq)
+			break;
+	}
+
+	if (max_freq) {
+		cap = max_freq;
+		for (i = 0; i < NR_THERMAL_CAPS; i++)
+			if (per_cpu(thermal_cap_freq, first)[i])
+				cap = min(cap, per_cpu(thermal_cap_freq, first)[i]);
+
+		max_capacity = arch_scale_cpu_capacity(first);
+		capacity = (unsigned long)cap * max_capacity / max_freq;
+		arch_set_thermal_pressure(cpus, max_capacity - capacity);
+	}
+
+	mutex_unlock(&thermal_cap_lock);
+}
+EXPORT_SYMBOL_GPL(cpufreq_cooling_set_thermal_cap);
+
 /**
  * cpufreq_apply_cooling - function to apply frequency clipping.
  * @cpufreq_device: cpufreq_cooling_device pointer containing frequency
@@ -250,10 +301,9 @@ static unsigned int get_cpu_frequency(unsigned int cpu, unsigned long level)
 static int cpufreq_apply_cooling(struct cpufreq_cooling_device *cpufreq_device,
 				 unsigned long cooling_state)
 {
-	unsigned int cpuid, clip_freq, max_freq;
+	unsigned int cpuid, clip_freq;
 	struct cpumask *mask = &cpufreq_device->allowed_cpus;
 	unsigned int cpu = cpumask_any(mask);
-	unsigned long max_capacity, capacity;
 
 
 	/* Check if the old cooling action is same as new cooling action */
@@ -275,14 +325,7 @@ static int cpufreq_apply_cooling(struct cpufreq_cooling_device *cpufreq_device,
 
 	notify_device = NOTIFY_INVALID;
 
-	/* cooling level 0 is the highest frequency, cpuinfo.max_freq */
-	max_freq = get_cpu_frequency(cpu, 0);
-	if (max_freq) {
-		max_capacity = arch_scale_cpu_capacity(cpu);
-		capacity = min(clip_freq, max_freq) * max_capacity;
-		capacity /= max_freq;
-		arch_set_thermal_pressure(mask, max_capacity - capacity);
-	}
+	cpufreq_cooling_set_thermal_cap(THERMAL_CAP_COOLING, mask, clip_freq);
 
 	return 0;
 }
