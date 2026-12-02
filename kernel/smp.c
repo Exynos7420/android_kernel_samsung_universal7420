@@ -20,6 +20,7 @@
 
 enum {
 	CSD_FLAG_LOCK		= 0x01,
+	CSD_FLAG_SYNCHRONOUS	= 0x02,	/* block backport: caller waits, unlock after func */
 };
 
 struct call_function_data {
@@ -120,7 +121,7 @@ static void csd_unlock(call_single_data_t *csd)
 	 */
 	smp_mb();
 
-	csd->flags &= ~CSD_FLAG_LOCK;
+	csd->flags &= ~(CSD_FLAG_LOCK | CSD_FLAG_SYNCHRONOUS);
 }
 
 /*
@@ -131,6 +132,9 @@ static void csd_unlock(call_single_data_t *csd)
 static
 void generic_exec_single(int cpu, call_single_data_t *csd, int wait)
 {
+	if (wait)
+		csd->flags |= CSD_FLAG_SYNCHRONOUS;
+
 	/*
 	 * The list addition should be visible before sending the IPI
 	 * handler locks the list to pull the entry off it because of
@@ -170,26 +174,37 @@ void generic_smp_call_function_single_interrupt(void)
 	while (entry) {
 		call_single_data_t *csd;
 		unsigned int csd_flags;
+		smp_call_func_t func;
+		void *info;
 
 		next = entry->next;
 
 		csd = llist_entry(entry, call_single_data_t, llist);
 
 		/*
-		 * 'csd' can be invalid after this call if flags == 0
-		 * (when called through generic_exec_single()),
-		 * so save them away before making the call:
+		 * block backport (the core of mainline 8053871d0f7f "smp: Fix
+		 * smp_call_function_single_async() locking"): an asynchronous
+		 * csd may be reused as soon as its function has run (blk-mq and
+		 * blk-softirq embed it in struct request, which the function
+		 * completes), so unlock it before calling the function. Only
+		 * csds whose caller waits (CSD_FLAG_SYNCHRONOUS) are unlocked
+		 * afterwards; 'csd' can be invalid after the call if flags == 0.
 		 */
 		csd_flags = csd->flags;
-		trace_smp_call_func_entry(csd->func);
-		csd->func(csd->info);
-		trace_smp_call_func_exit(csd->func);
-
-		/*
-		 * Unlocked CSDs are valid through generic_exec_single():
-		 */
-		if (csd_flags & CSD_FLAG_LOCK)
+		func = csd->func;
+		info = csd->info;
+		if (csd_flags & CSD_FLAG_SYNCHRONOUS) {
+			trace_smp_call_func_entry(func);
+			func(info);
+			trace_smp_call_func_exit(func);
 			csd_unlock(csd);
+		} else {
+			if (csd_flags & CSD_FLAG_LOCK)
+				csd_unlock(csd);
+			trace_smp_call_func_entry(func);
+			func(info);
+			trace_smp_call_func_exit(func);
+		}
 
 		entry = next;
 	}
@@ -419,6 +434,8 @@ void smp_call_function_many(const struct cpumask *mask,
 		call_single_data_t *csd = per_cpu_ptr(cfd->csd, cpu);
 
 		csd_lock(csd);
+		if (wait)
+			csd->flags |= CSD_FLAG_SYNCHRONOUS;
 		csd->func = func;
 		csd->info = info;
 		llist_add(&csd->llist, &per_cpu(call_single_queue, cpu));
