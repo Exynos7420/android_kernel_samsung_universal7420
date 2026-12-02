@@ -22,31 +22,6 @@ struct sched_domain;
 const struct cpumask *arch_fast_cpu_mask(void);
 const struct cpumask *arch_slow_cpu_mask(void);
 
-#ifdef CONFIG_DISABLE_CPU_SCHED_DOMAIN_BALANCE
-/* Common values for CPUs */
-#ifndef SD_CPU_INIT
-#define SD_CPU_INIT (struct sched_domain) {				\
-	.min_interval		= 1,					\
-	.max_interval		= 4,					\
-	.busy_factor		= 64,					\
-	.imbalance_pct		= 117,					\
-	.cache_nice_tries	= 1,					\
-									\
-	.flags			= 1*SD_BALANCE_NEWIDLE			\
-				| 1*SD_BALANCE_EXEC			\
-				| 1*SD_BALANCE_FORK			\
-				| 0*SD_BALANCE_WAKE			\
-				| 1*SD_WAKE_AFFINE			\
-				| 0*SD_SHARE_CPUCAPACITY		\
-				| 0*SD_SHARE_PKG_RESOURCES		\
-				| 0*SD_SERIALIZE			\
-				,					\
-	.last_balance		 = jiffies,				\
-	.balance_interval	= 1,					\
-}
-#endif
-#endif /* CONFIG_DISABLE_CPU_SCHED_DOMAIN_BALANCE */
-
 #endif /* CONFIG_SMP */
 
 #include <linux/arch_topology.h>
