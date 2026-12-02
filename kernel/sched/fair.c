@@ -1691,14 +1691,6 @@ unsigned long sched_cpu_util(int cpu)
 	return cpu_util(cpu);
 }
 
-static inline unsigned long boosted_cpu_util(int cpu);
-
-/* CPU utilization plus the SchedTune boost margin (what sched-freq/schedutil should follow). */
-unsigned long sched_boosted_cpu_util(int cpu)
-{
-	return boosted_cpu_util(cpu);
-}
-
 /* Task utilization (PELT util_avg, android-4.4 EAS task_util()). */
 unsigned long sched_task_util(struct task_struct *p)
 {
@@ -2635,18 +2627,11 @@ static inline int util_fits_cpu(unsigned long util,
 	return fits;
 }
 
-static inline unsigned long boosted_task_util(struct task_struct *task);
-
-/*
- * Backport: the fit test also honours the schedtune boost (android-4.19 fits
- * boosted_task_util()): the util tested is max(util_est, schedtune boosted
- * util); uclamp is applied by util_fits_cpu() as in mainline.
- */
 static inline int task_fits_cpu(struct task_struct *p, int cpu)
 {
 	unsigned long uclamp_min = uclamp_eff_value(p, UCLAMP_MIN);
 	unsigned long uclamp_max = uclamp_eff_value(p, UCLAMP_MAX);
-	unsigned long util = max(task_util_est(p), boosted_task_util(p));
+	unsigned long util = task_util_est(p);
 	return util_fits_cpu(util, uclamp_min, uclamp_max, cpu);
 }
 
@@ -4578,127 +4563,6 @@ static int wake_affine(struct sched_domain *sd, struct task_struct *p,
 	return target;
 }
 
-#ifdef CONFIG_SCHED_TUNE
-
-static long
-schedtune_margin(unsigned long signal, long boost)
-{
-	long long margin = 0;
-
-	/*
-	 * Signal proportional compensation (SPC)
-	 *
-	 * The Boost (B) value is used to compute a Margin (M) which is
-	 * proportional to the complement of the original Signal (S):
-	 *   M = B * (SCHED_CAPACITY_SCALE - S), if B is positive
-	 *   M = B * S, if B is negative
-	 * The obtained M could be used by the caller to "boost" S.
-	 */
-	if (boost >= 0) {
-		margin  = SCHED_CAPACITY_SCALE - signal;
-		margin *= boost;
-	} else
-		margin = -signal * boost;
-	/*
-	 * Fast integer division by constant:
-	 *  Constant   :                 (C) = 100
-	 *  Precision  : 0.1%            (P) = 0.1
-	 *  Reference  : C * 100 / P     (R) = 100000
-	 *
-	 * Thus:
-	 *  Shift bits : ceil(log(R,2))  (S) = 17
-	 *  Mult const : round(2^S/C)    (M) = 1311
-	 *
-	 *
-	 */
-	margin  *= 1311;
-	margin >>= 17;
-
-	if (boost < 0)
-		margin *= -1;
-	return margin;
-}
-
-static inline int
-schedtune_cpu_margin(unsigned long util, int cpu)
-{
-	int boost = schedtune_cpu_boost(cpu);
-
-	if (boost == 0)
-		return 0;
-
-	return schedtune_margin(util, boost);
-}
-
-static inline long
-schedtune_task_margin(struct task_struct *task)
-{
-	int boost = schedtune_task_boost(task);
-	unsigned long util;
-	long margin;
-
-	if (boost == 0)
-		return 0;
-
-	util = task_util(task);
-	margin = schedtune_margin(util, boost);
-
-	return margin;
-}
-
-#else /* CONFIG_SCHED_TUNE */
-
-static inline int
-schedtune_cpu_margin(unsigned long util, int cpu)
-{
-	return 0;
-}
-
-static inline int
-schedtune_task_margin(struct task_struct *task)
-{
-	return 0;
-}
-
-#endif /* CONFIG_SCHED_TUNE */
-
-static inline unsigned long
-boosted_cpu_util(int cpu)
-{
-	unsigned long util = cpu_util(cpu);
-	unsigned long cap = capacity_orig_of(cpu);
-	long margin;
-
-	/*
-	 * This value feeds the frequency governors. The boost margin is defined
-	 * on the 0..1024 scale of the most capable cpu, so applying it as is to
-	 * a little cpu (capacity 385) added up to 1024*boost/100 on top of a
-	 * 385 scale: a top-app boost of 30 asked for the maximum OPP whenever a
-	 * boosted task was queued there. Express the margin relative to the
-	 * capacity of this cpu: a boost of B% moves the request B% of the way
-	 * from the current utilization to this cpu's own capacity.
-	 */
-	if (cap && cap < SCHED_CAPACITY_SCALE) {
-		unsigned long norm = min(util, cap) * SCHED_CAPACITY_SCALE / cap;
-
-		margin = schedtune_cpu_margin(norm, cpu);
-		margin = margin * cap >> SCHED_CAPACITY_SHIFT;
-	} else {
-		margin = schedtune_cpu_margin(util, cpu);
-	}
-
-	return util + margin;
-}
-
-static inline unsigned long
-boosted_task_util(struct task_struct *task)
-{
-	unsigned long util = task_util(task);
-	long margin = schedtune_task_margin(task);
-
-	return util + margin;
-}
-
 static struct sched_group *
 find_idlest_group(struct sched_domain *sd, struct task_struct *p, int this_cpu);
 
@@ -5008,7 +4872,7 @@ select_idle_capacity(struct task_struct *p, struct sched_domain *sd, int target)
 	cpus = this_cpu_cpumask_var_ptr(select_idle_mask);
 	cpumask_and(cpus, sched_domain_span(sd), p->cpus_ptr);
 
-	task_util = max(task_util_est(p), boosted_task_util(p));
+	task_util = task_util_est(p);
 	util_min = uclamp_eff_value(p, UCLAMP_MIN);
 	util_max = uclamp_eff_value(p, UCLAMP_MAX);
 
@@ -5055,7 +4919,7 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
 	 */
 	if (static_branch_unlikely(&sched_asym_cpucapacity)) {
 		sync_entity_load_avg(&p->se);
-		task_util = max(task_util_est(p), boosted_task_util(p));
+		task_util = task_util_est(p);
 		util_min = uclamp_eff_value(p, UCLAMP_MIN);
 		util_max = uclamp_eff_value(p, UCLAMP_MAX);
 	}
@@ -5199,9 +5063,9 @@ static inline unsigned long cpu_util(int cpu)
 
 /*
  * Latency-first CPU selection for latency-sensitive tasks (cpu cgroup
- * uclamp.latency_sensitive, top-app on Android; was schedtune.prefer_idle). Backported in spirit from Android's
- * find_best_target() case A: take the first idle CPU on which the (boosted)
- * task fits, exploring the highest CPU ids (the big cluster) first, else the
+ * uclamp.latency_sensitive, top-app on Android; was schedtune.prefer_idle).
+ * Backported in spirit from Android's find_best_target() case A: take the
+ * first idle CPU on which the task's clamped utilization (uclamp_task()) fits, exploring the highest CPU ids (the big cluster) first, else the
  * non-idle CPU with the most spare capacity that already runs at a high
  * enough OPP, else the least loaded one that still fits.
  */
@@ -5516,7 +5380,6 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 	struct root_domain *rd = cpu_rq(smp_processor_id())->rd;
 	unsigned long cpu_cap, util, base_energy = 0;
 	int cpu, best_energy_cpu = prev_cpu;
-	unsigned long boosted_util;
 	struct sched_domain *sd;
 	struct perf_domain *pd;
 
@@ -5538,17 +5401,6 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 	sync_entity_load_avg(&p->se);
 	if (!task_util_est(p) && p_util_min == 0)
 		goto unlock;
-
-	/*
-	 * schedtune: a CPU is a candidate only if it can also grant the boosted
-	 * utilization of the task (android find_best_target()'s min_util): a
-	 * boosted task is kept off CPUs that are too small for its boost, and
-	 * prev_cpu is not kept when it fails that test. The energy itself is
-	 * estimated with the real (unboosted) utilization, as in android-4.19;
-	 * the boost reaches the frequency through schedutil
-	 * (sched_boosted_cpu_util()).
-	 */
-	boosted_util = boosted_task_util(p);
 
 	for (; pd; pd = pd->next) {
 		unsigned long util_min = p_util_min, util_max = p_util_max;
@@ -5577,8 +5429,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 			 * IOW, placing the task there would make the CPU
 			 * overutilized. Take uclamp into account to see how
 			 * much capacity we can get out of the CPU; this is
-			 * aligned with schedutil_cpu_util(). Backport: the
-			 * schedtune-boosted task util must fit as well.
+			 * aligned with schedutil_cpu_util().
 			 */
 			if (uclamp_is_used() && !uclamp_rq_is_idle(rq)) {
 				/*
@@ -5594,7 +5445,7 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 				util_min = max(rq_util_min, p_util_min);
 				util_max = max(rq_util_max, p_util_max);
 			}
-			if (!util_fits_cpu(max(util, boosted_util), util_min, util_max, cpu))
+			if (!util_fits_cpu(util, util_min, util_max, cpu))
 				continue;
 
 			/* Always use prev_cpu as a candidate. */

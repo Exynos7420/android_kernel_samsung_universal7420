@@ -364,19 +364,11 @@ unsigned long schedutil_cpu_util(int cpu, unsigned long util_cfs,
 static void sugov_get_util(struct sugov_cpu *sg_cpu)
 {
 	struct rq *rq = cpu_rq(sg_cpu->cpu);
-	/*
-	 * android: schedtune-boosted CFS utilization. schedutil_cpu_util()
-	 * adds the RT utilization and then applies the rq's uclamp clamps to
-	 * that sum (FREQUENCY_UTIL only), so uclamp acts on the already
-	 * boosted value, as in android-4.19: uclamp.min can only raise it
-	 * further, uclamp.max caps it, schedtune boost included.
-	 */
-	unsigned long util = sched_boosted_cpu_util(sg_cpu->cpu);
 	unsigned long max = arch_scale_cpu_capacity(sg_cpu->cpu);
 
 	sg_cpu->max = max;
 	sg_cpu->bw_dl = cpu_bw_dl(rq);
-	sg_cpu->util = schedutil_cpu_util(sg_cpu->cpu, util, max,
+	sg_cpu->util = schedutil_cpu_util(sg_cpu->cpu, cpu_util_cfs(rq), max,
 					  FREQUENCY_UTIL, NULL);
 }
 

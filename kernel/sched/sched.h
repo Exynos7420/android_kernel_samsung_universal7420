@@ -2385,7 +2385,6 @@ static inline u64 irq_time_read(int cpu)
 extern unsigned long sched_capacity_orig(int cpu);
 extern unsigned long sched_capacity_curr(int cpu);
 extern unsigned long sched_cpu_util(int cpu);
-extern unsigned long sched_boosted_cpu_util(int cpu);
 extern unsigned long sched_task_util(struct task_struct *p);
 #endif
 
