@@ -3211,10 +3211,13 @@ static int sd_probe(struct device *dev)
 		else
 			blk_queue_rq_timeout(sdp->request_queue,
 					     SD_MOD_TIMEOUT);
-		if (sdp->host->by_ufs)
-			blk_queue_rq_timeout(sdp->request_queue,
-					     SD_UFS_TIMEOUT);
 	}
+	/*
+	 * Outside the rq_timeout check: a scsi-mq queue already has
+	 * blk-mq's 30 s default here, and UFS wants its own timeout.
+	 */
+	if (sdp->host->by_ufs)
+		blk_queue_rq_timeout(sdp->request_queue, SD_UFS_TIMEOUT);
 	
 #ifdef CONFIG_LARGE_DIRTY_BUFFER
 	if (!sdp->host->by_ufs) {
@@ -3379,6 +3382,9 @@ static int sd_start_stop_device(struct scsi_disk *sdkp, int start)
  * the normal SCSI command structure.  Wait for the command to
  * complete.
  */
+/* block/blk-mq.h; not in include/linux/blk-mq.h at this mainline position */
+extern void blk_mq_freeze_queue(struct request_queue *q);
+
 static void sd_shutdown(struct device *dev)
 {
 	struct scsi_disk *sdkp = scsi_disk_get_from_dev(dev);
@@ -3403,7 +3409,22 @@ static void sd_shutdown(struct device *dev)
 	}
 
 exit:
-	if (sdp->host->by_ufs) {
+	if (sdp->host->by_ufs && q->mq_ops) {
+		/*
+		 * scsi-mq: __blk_drain_queue() is legacy-only. Mark the
+		 * queue dying first, so blk_mq_queue_enter() fails new
+		 * submitters with -ENODEV once the freeze kills the usage
+		 * counter, then wait until every request in flight is done.
+		 */
+		spin_lock_irqsave(q->queue_lock, flags);
+		queue_flag_set(QUEUE_FLAG_DYING, q);
+		spin_unlock_irqrestore(q->queue_lock, flags);
+		blk_mq_freeze_queue(q);
+		spin_lock_irqsave(q->queue_lock, flags);
+		queue_flag_set(QUEUE_FLAG_DEAD, q);
+		spin_unlock_irqrestore(q->queue_lock, flags);
+		wake_up_all(&q->mq_freeze_wq);
+	} else if (sdp->host->by_ufs) {
 		spin_lock_irqsave(q->queue_lock, flags);
 		queue_flag_set(QUEUE_FLAG_DYING, q);
 		__blk_drain_queue(q, true);
