@@ -1667,13 +1667,13 @@ unsigned long sched_capacity_orig(int cpu)
 }
 
 /*
- * Capacity at the CPU's current frequency. There is no frequency-invariance
- * source here (arch_scale_freq_capacity() is the 1024 default), so this is
- * capacity_orig.
+ * Capacity at the CPU's current frequency (android-4.4 capacity_curr_of()):
+ * capacity_orig scaled by the frequency invariance factor, which the cpufreq
+ * core keeps at cur_freq * 1024 / max_freq of the CPU's policy.
  */
 unsigned long sched_capacity_curr(int cpu)
 {
-	return capacity_orig_of(cpu);
+	return cap_scale(capacity_orig_of(cpu), arch_scale_freq_capacity(cpu));
 }
 
 /*
