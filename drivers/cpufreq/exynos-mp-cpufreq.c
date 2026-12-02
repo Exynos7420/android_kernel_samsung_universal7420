@@ -839,6 +839,9 @@ static int exynos_cpufreq_resume(struct cpufreq_policy *policy)
 	/* Update policy->cur value to resume frequency */
 	cur = get_cur_cluster(policy->cpu);
 	policy->cur = exynos_getspeed_cluster(cur);
+	/* resync the frequency invariance scale without a transition */
+	arch_set_freq_scale(policy->related_cpus, policy->cur,
+			    policy->cpuinfo.max_freq);
 
 	return 0;
 }
@@ -1293,8 +1296,17 @@ static int exynos_cpufreq_cpu_init(struct cpufreq_policy *policy)
 	}
 
 	ret = cpufreq_frequency_table_cpuinfo(policy, exynos_info[cur]->freq_table);
-	if (!ret)
+	if (!ret) {
 		exynos_cpufreq_em_register(policy, cur);
+		/*
+		 * The cpufreq core only updates the frequency invariance scale on
+		 * a transition (POSTCHANGE). Seed it with the frequency the
+		 * cluster runs at now: at boot and when the cluster comes back
+		 * after all of its CPUs were offline (the policy is re-created).
+		 */
+		arch_set_freq_scale(policy->related_cpus, policy->cur,
+				    policy->cpuinfo.max_freq);
+	}
 
 	return ret;
 }
