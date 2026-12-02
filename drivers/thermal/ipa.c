@@ -19,6 +19,7 @@
 
 #include <linux/cpufreq.h>
 #include <linux/cpumask.h>
+#include <linux/cpu_cooling.h>
 #include <linux/topology.h>
 #include <linux/debugfs.h>
 #include <linux/fs.h>
@@ -314,6 +315,8 @@ static void arbiter_set_cpu_freq_limit(int freq, int idx)
 		freq = get_real_max_freq(CL_ZERO);
 
 	ipa_set_clamp(cpumask_any(arbiter_data.cl_stats[idx].mask), freq, max_freq);
+	cpufreq_cooling_set_thermal_cap(THERMAL_CAP_IPA,
+					arbiter_data.cl_stats[idx].mask, freq);
 
 	thermal_call_chain(freq, idx);
 }
