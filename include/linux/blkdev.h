@@ -120,6 +120,11 @@ typedef __u32 __bitwise req_flags_t;
 /* Look at ->special_vec for the actual data payload instead of the
    bio chain. */
 #define RQF_SPECIAL_PAYLOAD	((__force req_flags_t)(1 << 18))
+/* block backport, Samsung disk statistics on blk-mq queues (own glue): */
+/* request counted in q->in_flight_time (started, not yet completed) */
+#define RQF_SEC_INFLIGHT	((__force req_flags_t)(1 << 19))
+/* request went through the flush machinery (counts as flush_ios) */
+#define RQF_SEC_FLUSH		((__force req_flags_t)(1 << 20))
 
 /* flags that prevent us from merging requests: */
 #define RQF_NOMERGE_FLAGS \
@@ -511,6 +516,7 @@ struct request_queue {
 	unsigned int		in_flight[2];
 	unsigned long long	in_flight_time;
 	ktime_t			in_flight_stamp;
+	atomic_t		mq_in_flight_sec;	/* blk-mq: driver-owned FS requests (Samsung stats) */
 
 	struct blk_rq_stat	rq_stats[2];
 

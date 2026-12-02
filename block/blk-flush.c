@@ -444,10 +444,12 @@ void blk_insert_flush(struct request *rq)
 	 * complete the request.
 	 */
 	if (!policy) {
-		if (q->mq_ops)
+		if (q->mq_ops) {
+			rq->rq_flags |= RQF_SEC_FLUSH;	/* Samsung flush_ios */
 			blk_mq_end_request(rq, 0);
-		else
+		} else {
 			__blk_end_bidi_request(rq, 0, 0, 0);
+		}
 		return;
 	}
 
@@ -476,6 +478,7 @@ void blk_insert_flush(struct request *rq)
 	rq->rq_flags |= RQF_FLUSH_SEQ;
 	rq->flush.saved_end_io = rq->end_io; /* Usually NULL */
 	if (q->mq_ops) {
+		rq->rq_flags |= RQF_SEC_FLUSH;	/* Samsung flush_ios */
 		rq->end_io = mq_flush_data_end_io;
 
 		spin_lock_irq(&fq->mq_flush_lock);

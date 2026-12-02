@@ -2277,7 +2277,13 @@ void blk_account_io_done(struct request *req)
 		part_dec_in_flight(part, rw);
 		if (req_op(req) == REQ_OP_DISCARD)
 			part_stat_inc(cpu, part, discard_ios);
-		if (!(req->rq_flags & RQF_STARTED))
+		/*
+		 * Samsung flush_ios: legacy flush data requests have
+		 * RQF_STARTED cleared by flush_data_end_io(); blk-mq never
+		 * sets RQF_STARTED, so it uses RQF_SEC_FLUSH (block backport).
+		 */
+		if (req->q->mq_ops ? (req->rq_flags & RQF_SEC_FLUSH) :
+				     !(req->rq_flags & RQF_STARTED))
 			part_stat_inc(cpu, part, flush_ios);
 
 		hd_struct_put(part);

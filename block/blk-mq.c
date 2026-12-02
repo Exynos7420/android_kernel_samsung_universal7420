@@ -372,8 +372,38 @@ void blk_mq_free_request(struct request *rq)
 }
 EXPORT_SYMBOL_GPL(blk_mq_free_request);
 
+/*
+ * block backport: Samsung q->in_flight_time (time with at least one FS
+ * request owned by the driver) is kept by elevator.c/blk-core.c on legacy
+ * queues; on blk-mq queues it is kept here, from blk_mq_start_request() to
+ * completion or requeue.
+ */
+static void blk_mq_sec_inflight_start(struct request *rq)
+{
+	struct request_queue *q = rq->q;
+
+	if (blk_rq_is_passthrough(rq) || (rq->rq_flags & RQF_SEC_INFLIGHT))
+		return;
+	rq->rq_flags |= RQF_SEC_INFLIGHT;
+	if (atomic_inc_return(&q->mq_in_flight_sec) == 1)
+		q->in_flight_stamp = ktime_get();
+}
+
+static void blk_mq_sec_inflight_done(struct request *rq)
+{
+	struct request_queue *q = rq->q;
+
+	if (!(rq->rq_flags & RQF_SEC_INFLIGHT))
+		return;
+	rq->rq_flags &= ~RQF_SEC_INFLIGHT;
+	if (atomic_dec_and_test(&q->mq_in_flight_sec))
+		q->in_flight_time += ktime_us_delta(ktime_get(),
+						    q->in_flight_stamp);
+}
+
 inline void __blk_mq_end_request(struct request *rq, int error)
 {
+	blk_mq_sec_inflight_done(rq);
 	blk_account_io_done(rq);
 
 	if (rq->end_io) {
@@ -515,6 +545,8 @@ void blk_mq_start_request(struct request *rq)
 	if (test_bit(REQ_ATOM_COMPLETE, &rq->atomic_flags))
 		clear_bit(REQ_ATOM_COMPLETE, &rq->atomic_flags);
 
+	blk_mq_sec_inflight_start(rq);
+
 	if (q->dma_drain_size && blk_rq_bytes(rq)) {
 		/*
 		 * Make sure space for the drain appears.  We know we can do
@@ -533,6 +565,7 @@ static void __blk_mq_requeue_request(struct request *rq)
 	trace_block_rq_requeue(q, rq);
 	wbt_requeue(q->rq_wb, &rq->issue_stat);
 	blk_mq_sched_requeue_request(rq);
+	blk_mq_sec_inflight_done(rq);
 
 	if (test_and_clear_bit(REQ_ATOM_STARTED, &rq->atomic_flags)) {
 		if (q->dma_drain_size && blk_rq_bytes(rq))
