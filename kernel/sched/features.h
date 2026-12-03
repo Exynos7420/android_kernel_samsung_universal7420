@@ -106,6 +106,8 @@ SCHED_FEAT(EAS_PREFER_IDLE, true)
 SCHED_FEAT(EAS_IDLE_PREV, false)
 SCHED_FEAT(EAS_IDLE_LITTLE_FIRST, false)
 SCHED_FEAT(EAS_IDLE_SPARE_FIRST, false)
+/* EAS: place a WF_SYNC wakee on the waking CPU (only the waker running, wakee fits) */
+SCHED_FEAT(EAS_SYNC_WAKE, true)
 SCHED_FEAT(WA_IDLE, true)
 SCHED_FEAT(WA_WEIGHT, true)
 SCHED_FEAT(WA_BIAS, true)

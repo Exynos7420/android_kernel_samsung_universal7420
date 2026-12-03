@@ -5342,7 +5342,7 @@ static int eas_prefer_idle_cpu(struct task_struct *p, int this_cpu)
 	return -1;
 }
 
-static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
+static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sync)
 {
 	unsigned long prev_delta = ULONG_MAX, best_delta = ULONG_MAX;
 	unsigned long p_util_min = uclamp_is_used() ? uclamp_eff_value(p, UCLAMP_MIN) : 0;
@@ -5358,6 +5358,24 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 	if (!pd || READ_ONCE(rd->overutilized))
 		goto fail;
 
+	sync_entity_load_avg(&p->se);
+
+	/*
+	 * Sync wakeup (android common kernel): the waker is about to sleep
+	 * (pipe/binder/futex hand-off), so if it is the only task on its CPU
+	 * and @p fits that CPU (uclamp included), run @p there. That saves the
+	 * energy computation and, more importantly, the cross-CPU wakeup IPI
+	 * and the idle exit of another CPU on every hand-off.
+	 */
+	cpu = smp_processor_id();
+	if (sched_feat(EAS_SYNC_WAKE) && sync &&
+	    cpu_rq(cpu)->nr_running == 1 &&
+	    cpumask_test_cpu(cpu, p->cpus_ptr) &&
+	    task_fits_cpu(p, cpu)) {
+		rcu_read_unlock();
+		return cpu;
+	}
+
 	/*
 	 * Energy-aware wake-up happens on the lowest sched_domain starting
 	 * from sd_asym_cpucapacity spanning over this_cpu and prev_cpu.
@@ -5368,7 +5386,6 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu)
 	if (!sd)
 		goto fail;
 
-	sync_entity_load_avg(&p->se);
 	if (!task_util_est(p) && p_util_min == 0)
 		goto unlock;
 
@@ -5491,9 +5508,15 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int sd_flag, int wake_f
 		record_wakee(p);
 
 		if (sched_energy_enabled()) {
+			/*
+			 * prefer_idle first: a latency-sensitive wakee asked
+			 * for an idle CPU, and the sync target (the waker's
+			 * CPU) is busy until the waker actually sleeps. The
+			 * sync shortcut is in find_energy_efficient_cpu().
+			 */
 			new_cpu = eas_prefer_idle_cpu(p, cpu);
 			if (new_cpu < 0)
-				new_cpu = find_energy_efficient_cpu(p, prev_cpu);
+				new_cpu = find_energy_efficient_cpu(p, prev_cpu, sync);
 			if (new_cpu >= 0)
 				return new_cpu;
 			new_cpu = prev_cpu;
