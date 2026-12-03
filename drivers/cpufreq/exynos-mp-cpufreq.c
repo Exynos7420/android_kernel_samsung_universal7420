@@ -1746,6 +1746,20 @@ static ssize_t store_volt_table(struct kobject *kobj, struct attribute *attr,
 	if (tokens == 2 && target < 0)
 		return -EINVAL;
 
+	/* Bulk form: one voltage per valid OPP at most. tbl_sz counts the
+	 * invalid entries too, so more tokens would walk past the last valid
+	 * entry and write behind the end of volt_table. */
+	if (tokens != 2) {
+		int nvalid = 0;
+
+		for (i = 0; freq_table[i].frequency != CPUFREQ_TABLE_END; i++)
+			if (freq_table[i].frequency != CPUFREQ_ENTRY_INVALID)
+				nvalid++;
+
+		if (tokens > nvalid)
+			return -EINVAL;
+	}
+
 	mutex_lock(&cpufreq_lock);
 
 	if (tokens == 2 && target >= 0) {
@@ -1758,6 +1772,9 @@ static ssize_t store_volt_table(struct kobject *kobj, struct attribute *attr,
 		for (i = 0; i < tokens; i++) {
 			while (freq_table[i + invalid_offset].frequency == CPUFREQ_ENTRY_INVALID)
 				++invalid_offset;
+
+			if (freq_table[i + invalid_offset].frequency == CPUFREQ_TABLE_END)
+				break;
 
 			if ((rest = t[i] % CL_VOLT_STEP) != 0)
 				t[i] += CL_VOLT_STEP - rest;
