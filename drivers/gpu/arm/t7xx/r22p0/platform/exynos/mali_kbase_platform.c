@@ -426,9 +426,9 @@ static void kbase_platform_exynos5_term(struct kbase_device *kbdev)
 
 #ifdef CONFIG_MALI_DVFS
 	/*
-	 * Stop the touch boost first. The driver is built in and never
-	 * unloaded, so a kick that passed its ready check just before this
-	 * (and runs on into the freed context) is an accepted race.
+	 * Stop the touch boost first: unpublish the context from the input
+	 * path, wait a sched-RCU grace period, then flush tb.work, all before
+	 * the context is freed.
 	 */
 	gpu_dvfs_touch_boost_term(kbdev);
 	gpu_dvfs_handler_deinit(kbdev);

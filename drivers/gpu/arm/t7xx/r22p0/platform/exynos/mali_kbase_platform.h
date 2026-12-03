@@ -207,7 +207,6 @@ typedef struct _gpu_dvfs_env_data {
  * gpu_dvfs_api.c.
  */
 struct gpu_touch_boost {
-	bool ready;			/* set last in init (after smp_wmb), cleared first in term */
 	bool enabled;			/* sysfs touch_boost */
 	int clock;			/* MHz, table clock, gpu_min_clock < clock <= gpu_max_clock_limit */
 	unsigned int window_ms;		/* sysfs touch_boost_ms, 0 = never active */

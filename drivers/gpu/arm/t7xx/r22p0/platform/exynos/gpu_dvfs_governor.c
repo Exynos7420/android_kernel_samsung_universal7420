@@ -244,14 +244,18 @@ static int gpu_dvfs_governor_booster(struct exynos_context *platform, int utiliz
  * the utilization has stayed below the level's min threshold for the level's
  * hysteresis (down_staycount) number of calls.
  *
- * While a touch boost window is open (gpu_dvfs_touch_boost_floor()), never
- * go below the touch boost clock and keep the down hysteresis full at it,
- * and use the touch boost up/down thresholds where they are more eager than
- * the table. After the window the clock decays through the normal hysteresis.
+ * While a touch boost window is open (gpu_dvfs_touch_boost_floor(), already
+ * capped by the max lock), never go below the touch boost clock and keep the
+ * down hysteresis full at it, and use the touch boost up/down thresholds where
+ * they are more eager than the table, but never on the way into or out of the
+ * max clock limit level, and never with a down threshold that the next lower
+ * level's up threshold would undo (clock ratio guard). After the window the
+ * clock decays through the normal hysteresis.
  */
 static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int utilization)
 {
-	int level_max, level_min, level_limit, up_thr, down_thr, floor_clk, floor_level = -1;
+	int level_max, level_min, level_limit, up_thr, jump_thr, down_thr, floor_clk, floor_level = -1;
+	int tb_up, tb_down, next, guard;
 
 	DVFS_ASSERT(platform);
 
@@ -259,6 +263,8 @@ static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int util
 	level_min = gpu_dvfs_get_level(platform->gpu_min_clock);
 	level_limit = gpu_dvfs_get_level(platform->gpu_max_clock_limit);
 	up_thr = platform->table[platform->step].max_threshold;
+	/* the two-level jump always uses the table, so touch never skips to the limit level */
+	jump_thr = (100 + up_thr) / 2;
 	down_thr = platform->table[platform->step].min_threshold;
 
 	/* touch boost window: soft floor + eager thresholds */
@@ -269,14 +275,35 @@ static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int util
 			floor_level = -1;
 	}
 	if (floor_level >= 0) {
-		if ((platform->tb.up_threshold > 0) && (platform->step > level_limit))
-			up_thr = MIN(up_thr, platform->tb.up_threshold);
-		if ((platform->tb.down_threshold > 0) && (platform->step < floor_level))
-			down_thr = MIN(down_thr, platform->tb.down_threshold);
+		tb_up = platform->tb.up_threshold;
+		tb_down = platform->tb.down_threshold;
+		/*
+		 * Eager up only while the next level is still below the max clock
+		 * limit: the limit level (700 on 7420, 98/99) is a burst level and
+		 * is entered and left on its table thresholds only.
+		 */
+		if ((tb_up > 0) && (platform->step > level_limit + 1))
+			up_thr = MIN(up_thr, tb_up);
+		/* eager down only above the floor and below the limit level */
+		if ((platform->step > level_limit) && (platform->step < floor_level)) {
+			if (tb_down > 0)
+				down_thr = MIN(down_thr, tb_down);
+			/*
+			 * Hysteresis against the real clock ratio: never step down
+			 * to a level whose eager up threshold the same load would
+			 * cross again (e.g. 420 <-> 544 with 70/55).
+			 */
+			if (tb_up > 0) {
+				next = platform->step + 1;
+				guard = MIN(platform->table[next].max_threshold, tb_up)
+					* platform->table[next].clock / platform->table[platform->step].clock - 2;
+				down_thr = MIN(down_thr, guard);
+			}
+		}
 	}
 
 	if ((platform->step > level_max) && (utilization > up_thr)) {
-		if ((platform->step >= level_max + 2) && (utilization > (100 + up_thr) / 2)) {
+		if ((platform->step >= level_max + 2) && (utilization > jump_thr)) {
 			platform->step -= 2;
 			platform->down_requirement = platform->table[platform->step].down_staycount / 2;
 		} else {

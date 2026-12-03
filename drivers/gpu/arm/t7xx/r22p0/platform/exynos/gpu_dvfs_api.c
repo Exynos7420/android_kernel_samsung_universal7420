@@ -25,6 +25,9 @@
 #include "gpu_dvfs_governor.h"
 
 #include <linux/devfreq_boost.h>
+#include <linux/jiffies.h>
+#include <linux/rcupdate.h>
+#include <linux/workqueue.h>
 
 #define GPU_SET_CLK_VOL(kbdev, prev_clk, clk, vol)			\
 ({			\
@@ -442,40 +445,61 @@ bool gpu_dvfs_touch_boost_clock_ok(int clock)
 		clock > platform->gpu_min_clock && clock <= platform->gpu_max_clock_limit;
 }
 
+/*
+ * The context the atomic input path may touch. Published last in init and
+ * cleared first in term, followed by synchronize_sched(): kick runs with IRQs
+ * off (input event_lock) and cancel/poke run under rcu_read_lock_sched(), so
+ * once term's grace period ends no caller can still reach the context or
+ * queue tb.work, and cancel_work_sync() then really is the last use. The input
+ * path never follows pkbdev, which is set early in probe and never cleared on
+ * the probe failure paths (they free the context and kbdev).
+ */
+static struct exynos_context __rcu *tb_ctx;
+
+/*
+ * The soft floor while a touch window is open, 0 otherwise. A max lock below
+ * the boost clock caps it, so the governor never reports more than the cap
+ * (plus its own utilization-based demand) to IPA.
+ */
 int gpu_dvfs_touch_boost_floor(struct exynos_context *platform)
 {
+	int floor, max_lock;
+
 	if (!platform || !ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
 			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
 		return 0;
 	if (!time_before(jiffies, ACCESS_ONCE(platform->tb.until)))
 		return 0;
-	return ACCESS_ONCE(platform->tb.clock);
+	floor = ACCESS_ONCE(platform->tb.clock);
+	max_lock = ACCESS_ONCE(platform->max_lock);
+	if ((max_lock > 0) && (max_lock < floor))
+		floor = max_lock;
+	return floor;
 }
 
 /*
- * Called from devfreq_boost's input .event: dev->event_lock held, IRQs off.
- * Only loads/stores and queue_work. No Mali lock, no sleeping, no printk.
+ * Called from devfreq_boost's input .event: dev->event_lock held, IRQs off
+ * (a sched-RCU read side). Only loads/stores and queue_work. No Mali lock, no
+ * sleeping, no printk.
  */
 void gpu_dvfs_touch_boost_kick(void)
 {
-	struct kbase_device *kbdev = ACCESS_ONCE(pkbdev);
 	struct exynos_context *platform;
 	unsigned long now, old, new;
 	unsigned int win;
 
-	if (!kbdev)
-		return;
-	platform = (struct exynos_context *)ACCESS_ONCE(kbdev->platform_context);
-	if (!platform || !ACCESS_ONCE(platform->tb.ready))
-		return;
-	smp_rmb();
+	/* IRQs are already off here; this only makes the reader explicit */
+	rcu_read_lock_sched();
+	platform = rcu_dereference_sched(tb_ctx);
+	if (!platform)
+		goto out;
 	platform->tb.events++;
 	if (!ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
 			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
-		return;
+		goto out;
 	win = ACCESS_ONCE(platform->tb.window_ms);
 	if (!win)
-		return;
+		goto out;
 	now = jiffies;
 	old = ACCESS_ONCE(platform->tb.until);
 	new = now + msecs_to_jiffies(win);
@@ -485,34 +509,41 @@ void gpu_dvfs_touch_boost_kick(void)
 		platform->tb.kicks++;
 		queue_work(system_highpri_wq, &platform->tb.work);
 	}
+out:
+	rcu_read_unlock_sched();
 }
 
 /* Screen off / devfreq_boost disabled: expire the window, no clock change. */
 void gpu_dvfs_touch_boost_cancel(void)
 {
-	struct kbase_device *kbdev = ACCESS_ONCE(pkbdev);
 	struct exynos_context *platform;
 
-	if (!kbdev)
-		return;
-	platform = (struct exynos_context *)ACCESS_ONCE(kbdev->platform_context);
-	if (!platform || !ACCESS_ONCE(platform->tb.ready))
-		return;
-	ACCESS_ONCE(platform->tb.until) = jiffies;	/* governor decays from here */
+	rcu_read_lock_sched();
+	platform = rcu_dereference_sched(tb_ctx);
+	if (platform)
+		ACCESS_ONCE(platform->tb.until) = jiffies;	/* governor decays from here */
+	rcu_read_unlock_sched();
 }
 
-/* GPU back from the DVS window: re-apply a kick the work had to drop. */
+/*
+ * GPU back from the DVS window: re-apply a kick the work had to drop. Same
+ * test as the work (the floor is already capped by the max lock), so a max
+ * lock below the boost clock does not queue a no-op work per power-on.
+ */
 void gpu_dvfs_touch_boost_poke(struct exynos_context *platform)
 {
 	int floor;
 
-	if (!platform || !ACCESS_ONCE(platform->tb.ready))
-		return;
+	rcu_read_lock_sched();
+	if (!platform || (rcu_dereference_sched(tb_ctx) != platform))
+		goto out;
 	floor = gpu_dvfs_touch_boost_floor(platform);
-	if (floor && platform->cur_clock < floor) {
+	if (floor && (ACCESS_ONCE(platform->cur_clock) < floor)) {
 		platform->tb.pokes++;
 		queue_work(system_highpri_wq, &platform->tb.work);
 	}
+out:
+	rcu_read_unlock_sched();
 }
 
 /*
@@ -526,17 +557,14 @@ static void gpu_dvfs_touch_boost_work(struct work_struct *work)
 {
 	struct exynos_context *platform = container_of(work, struct exynos_context, tb.work);
 	unsigned long flags;
-	int floor, eff, prev;
+	int floor, prev;
 
 	mutex_lock(&platform->gpu_dvfs_handler_lock);
-	floor = gpu_dvfs_touch_boost_floor(platform);
+	floor = gpu_dvfs_touch_boost_floor(platform);	/* already min(boost clock, max lock) */
 	if (!floor || !platform->power_status || platform->dvs_is_enabled)
 		goto out;
-	eff = floor;
-	if (platform->max_lock > 0 && platform->max_lock < eff)
-		eff = platform->max_lock;
 	prev = platform->cur_clock;
-	if (prev >= eff)
+	if (prev >= floor)
 		goto out;
 	/* check_target: min lock, floor, then the max lock cap */
 	gpu_set_target_clk_vol(floor, false);
@@ -565,29 +593,28 @@ int gpu_dvfs_touch_boost_init(struct kbase_device *kbdev)
 	platform->tb.up_threshold = GPU_TOUCH_BOOST_DEF_UP_THR;
 	platform->tb.down_threshold = GPU_TOUCH_BOOST_DEF_DOWN_THR;
 	INIT_WORK(&platform->tb.work, gpu_dvfs_touch_boost_work);
-	smp_wmb();
 	platform->tb.enabled = gpu_dvfs_touch_boost_clock_ok(platform->tb.clock);
 	if (!platform->tb.enabled)
 		GPU_LOG(DVFS_WARNING, DUMMY, 0u, 0u, "%s: invalid default clock %d, touch boost off\n",
 				__func__, platform->tb.clock);
-	smp_wmb();
-	platform->tb.ready = true;
+	/* publish last: rcu_assign_pointer() orders the stores above before it */
+	rcu_assign_pointer(tb_ctx, platform);
 	return 0;
 }
 
 /*
- * The Mali driver is built in and never unloaded; a kick racing with term
- * (after the ready check) is accepted.
+ * Unpublish, wait until no kick/cancel/poke can still be using the context or
+ * queue tb.work, then flush the work. Must run before the context is freed.
  */
 void gpu_dvfs_touch_boost_term(struct kbase_device *kbdev)
 {
 	struct exynos_context *platform = (struct exynos_context *)kbdev->platform_context;
 
-	if (!platform || !platform->tb.ready)
+	if (!platform || (rcu_access_pointer(tb_ctx) != platform))
 		return;
-	platform->tb.ready = false;
 	platform->tb.enabled = false;
-	smp_wmb();
+	rcu_assign_pointer(tb_ctx, NULL);
+	synchronize_sched();
 	cancel_work_sync(&platform->tb.work);
 }
 

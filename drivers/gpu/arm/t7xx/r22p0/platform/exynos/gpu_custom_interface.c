@@ -957,6 +957,11 @@ static ssize_t set_touch_boost_down_threshold(struct device *dev, struct device_
 	if ((v != 0) && ((v < 10) || (v > 70)))
 		return -EINVAL;
 
+	/*
+	 * The 10 point gap is only a sanity check. The governor itself keeps
+	 * the effective down threshold below up(next level) * clock ratio, so
+	 * no accepted pair can make two levels ping-pong.
+	 */
 	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
 	if ((v > 0) && (platform->tb.up_threshold > 0) && (v > platform->tb.up_threshold - 10)) {
 		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
