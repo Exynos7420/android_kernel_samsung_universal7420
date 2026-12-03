@@ -65,6 +65,15 @@ config DEFAULT_IOSCHED
 	default "cfq" if DEFAULT_CFQ
 	default "noop" if DEFAULT_NOOP
 
+config DEFAULT_MQ_IOSCHED
+	string "Default I/O scheduler for blk-mq (single hardware queue) devices"
+	default "bfq" if IOSCHED_BFQ=y
+	default "mq-deadline"
+	help
+	  Name of the scheduler elevator_init() attaches to a blk-mq queue
+	  with one hardware queue (e.g. UFS through scsi-mq). If it is not
+	  available, mq-deadline is tried, then none.
+
 config MQ_IOSCHED_DEADLINE
 	tristate "MQ deadline I/O scheduler"
 	default y
