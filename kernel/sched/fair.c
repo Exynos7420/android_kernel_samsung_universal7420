@@ -5366,14 +5366,31 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 	 * and @p fits that CPU (uclamp included), run @p there. That saves the
 	 * energy computation and, more importantly, the cross-CPU wakeup IPI
 	 * and the idle exit of another CPU on every hand-off.
+	 *
+	 * Only from task context: a WF_SYNC wakeup from IRQ/softirq (e.g.
+	 * sock_def_readable() in NET_RX) says nothing about 'current', which
+	 * keeps running. The fit test is the one of the loop below (rq util
+	 * with @p added, rq-aggregated uclamp), not task_fits_cpu(): the
+	 * waker's util_est still counts in cpu_util() at enqueue, so stacking
+	 * two mid-sized tasks on a LITTLE CPU would set rd->overutilized and
+	 * turn EAS off system-wide.
 	 */
 	cpu = smp_processor_id();
-	if (sched_feat(EAS_SYNC_WAKE) && sync &&
+	if (sched_feat(EAS_SYNC_WAKE) && sync && !in_interrupt() &&
 	    cpu_rq(cpu)->nr_running == 1 &&
-	    cpumask_test_cpu(cpu, p->cpus_ptr) &&
-	    task_fits_cpu(p, cpu)) {
-		rcu_read_unlock();
-		return cpu;
+	    cpumask_test_cpu(cpu, p->cpus_ptr)) {
+		struct rq *rq = cpu_rq(cpu);
+		unsigned long util_min = p_util_min, util_max = p_util_max;
+
+		if (uclamp_is_used() && !uclamp_rq_is_idle(rq)) {
+			util_min = max(uclamp_rq_get(rq, UCLAMP_MIN), p_util_min);
+			util_max = max(uclamp_rq_get(rq, UCLAMP_MAX), p_util_max);
+		}
+		if (util_fits_cpu(cpu_util_next(cpu, p, cpu), util_min,
+				  util_max, cpu)) {
+			rcu_read_unlock();
+			return cpu;
+		}
 	}
 
 	/*
