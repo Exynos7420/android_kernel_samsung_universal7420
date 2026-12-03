@@ -113,3 +113,13 @@ ENDPROC(compat_sys_fallocate_wrapper)
 	.align	12
 ENTRY(compat_sys_call_table)
 #include <asm/unistd32.h>
+
+/*
+ * The table is a plain sequence of .quad entries, so a missing or extra
+ * __SYSCALL() line in asm/unistd32.h shifts every later entry, and a short
+ * table lets el0_svc_compat (which bounds-checks against
+ * __NR_compat_syscalls) index past its end.
+ */
+	.if	(. - compat_sys_call_table) != (COMPAT_NR_SYSCALLS * 8)
+	.error	"compat_sys_call_table size does not match __NR_compat_syscalls"
+	.endif

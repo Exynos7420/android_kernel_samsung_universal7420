@@ -797,11 +797,98 @@ __SYSCALL(__NR_memfd_create, sys_memfd_create)
 __SYSCALL(386, sys_ni_syscall)
 #define __NR_execveat 387
 __SYSCALL(__NR_execveat, compat_sys_execveat)
-__SYSCALL(387, sys_ni_syscall)
 //#define __NR_userfaultfd 388
 __SYSCALL(388, sys_ni_syscall)
 //#define __NR_membarrier 389
 __SYSCALL(389, sys_ni_syscall)
+//#define __NR_mlock2 390
+__SYSCALL(390, sys_ni_syscall)
+//#define __NR_copy_file_range 391
+__SYSCALL(391, sys_ni_syscall)
+//#define __NR_preadv2 392
+__SYSCALL(392, sys_ni_syscall)
+//#define __NR_pwritev2 393
+__SYSCALL(393, sys_ni_syscall)
+//#define __NR_pkey_mprotect 394
+__SYSCALL(394, sys_ni_syscall)
+//#define __NR_pkey_alloc 395
+__SYSCALL(395, sys_ni_syscall)
+//#define __NR_pkey_free 396
+__SYSCALL(396, sys_ni_syscall)
+//#define __NR_statx 397
+__SYSCALL(397, sys_ni_syscall)
+//#define __NR_rseq 398
+__SYSCALL(398, sys_ni_syscall)
+//#define __NR_io_pgetevents 399
+__SYSCALL(399, sys_ni_syscall)
+//#define __NR_migrate_pages 400
+__SYSCALL(400, sys_ni_syscall)
+//#define __NR_kexec_file_load 401
+__SYSCALL(401, sys_ni_syscall)
+/* 402 is unused */
+__SYSCALL(402, sys_ni_syscall)
+//#define __NR_clock_gettime64 403
+__SYSCALL(403, sys_ni_syscall)
+//#define __NR_clock_settime64 404
+__SYSCALL(404, sys_ni_syscall)
+//#define __NR_clock_adjtime64 405
+__SYSCALL(405, sys_ni_syscall)
+//#define __NR_clock_getres_time64 406
+__SYSCALL(406, sys_ni_syscall)
+//#define __NR_clock_nanosleep_time64 407
+__SYSCALL(407, sys_ni_syscall)
+//#define __NR_timer_gettime64 408
+__SYSCALL(408, sys_ni_syscall)
+//#define __NR_timer_settime64 409
+__SYSCALL(409, sys_ni_syscall)
+//#define __NR_timerfd_gettime64 410
+__SYSCALL(410, sys_ni_syscall)
+//#define __NR_timerfd_settime64 411
+__SYSCALL(411, sys_ni_syscall)
+//#define __NR_utimensat_time64 412
+__SYSCALL(412, sys_ni_syscall)
+//#define __NR_pselect6_time64 413
+__SYSCALL(413, sys_ni_syscall)
+//#define __NR_ppoll_time64 414
+__SYSCALL(414, sys_ni_syscall)
+/* 415 is unused */
+__SYSCALL(415, sys_ni_syscall)
+//#define __NR_io_pgetevents_time64 416
+__SYSCALL(416, sys_ni_syscall)
+//#define __NR_recvmmsg_time64 417
+__SYSCALL(417, sys_ni_syscall)
+//#define __NR_mq_timedsend_time64 418
+__SYSCALL(418, sys_ni_syscall)
+//#define __NR_mq_timedreceive_time64 419
+__SYSCALL(419, sys_ni_syscall)
+//#define __NR_semtimedop_time64 420
+__SYSCALL(420, sys_ni_syscall)
+//#define __NR_rt_sigtimedwait_time64 421
+__SYSCALL(421, sys_ni_syscall)
+//#define __NR_futex_time64 422
+__SYSCALL(422, sys_ni_syscall)
+//#define __NR_sched_rr_get_interval_time64 423
+__SYSCALL(423, sys_ni_syscall)
+#define __NR_pidfd_send_signal 424
+__SYSCALL(__NR_pidfd_send_signal, sys_pidfd_send_signal)
+//#define __NR_io_uring_setup 425
+__SYSCALL(425, sys_ni_syscall)
+//#define __NR_io_uring_enter 426
+__SYSCALL(426, sys_ni_syscall)
+//#define __NR_io_uring_register 427
+__SYSCALL(427, sys_ni_syscall)
+//#define __NR_open_tree 428
+__SYSCALL(428, sys_ni_syscall)
+//#define __NR_move_mount 429
+__SYSCALL(429, sys_ni_syscall)
+//#define __NR_fsopen 430
+__SYSCALL(430, sys_ni_syscall)
+//#define __NR_fsconfig 431
+__SYSCALL(431, sys_ni_syscall)
+//#define __NR_fsmount 432
+__SYSCALL(432, sys_ni_syscall)
+//#define __NR_fspick 433
+__SYSCALL(433, sys_ni_syscall)
 #define __NR_pidfd_open 434
 __SYSCALL(__NR_pidfd_open, sys_pidfd_open)
 
