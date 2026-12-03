@@ -26,6 +26,7 @@ struct sugov_tunables {
 	struct gov_attr_set	attr_set;
 	unsigned int		up_rate_limit_us;
 	unsigned int		down_rate_limit_us;
+	unsigned int		iowait_boost_reset_us;
 };
 
 struct sugov_policy {
@@ -39,6 +40,7 @@ struct sugov_policy {
 	s64			min_rate_limit_ns;
 	s64			up_rate_delay_ns;
 	s64			down_rate_delay_ns;
+	s64			iowait_boost_reset_ns;
 	unsigned int		next_freq;
 	unsigned int		cached_raw_freq;
 
@@ -91,15 +93,26 @@ static void sugov_update_rate_limit_us(struct sugov_policy *sg_policy)
 		(s64)sg_policy->tunables->down_rate_limit_us * NSEC_PER_USEC;
 }
 
+/* 0 keeps the mainline reset after one tick */
+static void sugov_update_iowait_boost_reset(struct sugov_policy *sg_policy)
+{
+	unsigned int reset_us = sg_policy->tunables->iowait_boost_reset_us;
+
+	WRITE_ONCE(sg_policy->iowait_boost_reset_ns,
+		   reset_us ? (s64)reset_us * NSEC_PER_USEC : (s64)TICK_NSEC);
+}
+
 static void sugov_update_rate_limit_us_sync(struct sugov_policy *sg_policy)
 {
 	/*
-	 * Serialize with rate_limit_us_store() to prevent this path from using
+	 * Serialize with rate_limit_us_store() (and
+	 * iowait_boost_reset_us_store()) to prevent this path from using
 	 * a stale rate limit tunable value to set the limit for the given
 	 * policy.
 	 */
 	mutex_lock(&sg_policy->tunables->attr_set.update_lock);
 	sugov_update_rate_limit_us(sg_policy);
+	sugov_update_iowait_boost_reset(sg_policy);
 	mutex_unlock(&sg_policy->tunables->attr_set.update_lock);
 }
 
@@ -378,18 +391,24 @@ static void sugov_get_util(struct sugov_cpu *sg_cpu)
  * @time: the update time from the caller
  * @set_iowait_boost: true if an IO boost has been requested
  *
- * The IO wait boost of a task is disabled after a tick since the last update
- * of a CPU. If a new IO wait boost is requested after more then a tick, then
- * we enable the boost starting from IOWAIT_BOOST_MIN, which improves energy
- * efficiency by ignoring sporadic wakeups from IO.
+ * The IO wait boost of a task is disabled after iowait_boost_reset_us (one
+ * tick if 0) since the last update of a CPU. If a new IO wait boost is
+ * requested after more than that, then we enable the boost starting from
+ * IOWAIT_BOOST_MIN, which improves energy efficiency by ignoring sporadic
+ * wakeups from IO.
+ *
+ * The mainline window of one tick (4 ms at HZ=250) is shorter than a
+ * typical UFS flush/fsync wait, during which the CPU has no updates, so the
+ * boost of a writer would restart from IOWAIT_BOOST_MIN at every wakeup and
+ * never build up; hence the longer per-policy default.
  */
 static bool sugov_iowait_reset(struct sugov_cpu *sg_cpu, u64 time,
 			       bool set_iowait_boost)
 {
 	s64 delta_ns = time - sg_cpu->last_update;
 
-	/* Reset boost only if a tick has elapsed since last request */
-	if (delta_ns <= TICK_NSEC)
+	/* Reset boost only if the reset window has elapsed since last request */
+	if (delta_ns <= READ_ONCE(sg_cpu->sg_policy->iowait_boost_reset_ns))
 		return false;
 
 	sg_cpu->iowait_boost = set_iowait_boost ? IOWAIT_BOOST_MIN : 0;
@@ -409,8 +428,8 @@ static bool sugov_iowait_reset(struct sugov_cpu *sg_cpu, u64 time,
  * successive" wakeup from IO, ranging from IOWAIT_BOOST_MIN to the utilization
  * of the maximum OPP.
  *
- * To keep doubling, an IO boost has to be requested at least once per tick,
- * otherwise we restart from the utilization of the minimum OPP.
+ * To keep doubling, an IO boost has to be requested at least once per
+ * iowait_boost_reset_us, otherwise we restart from IOWAIT_BOOST_MIN.
  */
 static void sugov_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
 			       unsigned int flags)
@@ -453,8 +472,8 @@ static void sugov_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
  * sugov_iowait_boost(), and it's instead decreased by this function,
  * each time an increase has not been requested (!iowait_boost_pending).
  *
- * A CPU which also appears to have been idle for at least one tick has also
- * its IO boost utilization reset.
+ * A CPU which also appears to have been idle for at least
+ * iowait_boost_reset_us has also its IO boost utilization reset.
  *
  * This mechanism is designed to boost high frequently IO waiting tasks, while
  * being more conservative on tasks which does sporadic IO operations.
@@ -736,12 +755,39 @@ static ssize_t down_rate_limit_us_store(struct gov_attr_set *attr_set,
 	return count;
 }
 
+static ssize_t iowait_boost_reset_us_show(struct gov_attr_set *attr_set, char *buf)
+{
+	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
+
+	return sprintf(buf, "%u\n", tunables->iowait_boost_reset_us);
+}
+
+static ssize_t iowait_boost_reset_us_store(struct gov_attr_set *attr_set,
+					   const char *buf, size_t count)
+{
+	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
+	struct sugov_policy *sg_policy;
+	unsigned int reset_us;
+
+	if (kstrtouint(buf, 10, &reset_us))
+		return -EINVAL;
+
+	tunables->iowait_boost_reset_us = reset_us;
+
+	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook)
+		sugov_update_iowait_boost_reset(sg_policy);
+
+	return count;
+}
+
 static struct governor_attr up_rate_limit_us = __ATTR_RW(up_rate_limit_us);
 static struct governor_attr down_rate_limit_us = __ATTR_RW(down_rate_limit_us);
+static struct governor_attr iowait_boost_reset_us = __ATTR_RW(iowait_boost_reset_us);
 
 static struct attribute *sugov_attrs[] = {
 	&up_rate_limit_us.attr,
 	&down_rate_limit_us.attr,
+	&iowait_boost_reset_us.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(sugov);
@@ -916,6 +962,12 @@ static int sugov_init(struct cpufreq_policy *policy)
 		tunables->up_rate_limit_us = 2000;
 		tunables->down_rate_limit_us = 20000;
 	}
+
+	/*
+	 * Keep the IO wait boost across storage waits longer than a tick
+	 * (fsync on UFS: ~6 ms); 0 restores the one-tick reset.
+	 */
+	tunables->iowait_boost_reset_us = 20000;
 
 	policy->governor_data = sg_policy;
 	sg_policy->tunables = tunables;
