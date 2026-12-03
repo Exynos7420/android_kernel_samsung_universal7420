@@ -398,6 +398,14 @@ static int kbase_platform_exynos5_init(struct kbase_device *kbdev)
 		goto init_fail;
 #endif /* CONFIG_MALI_DEBUG_SYS */
 
+#ifdef CONFIG_MALI_DVFS
+	/*
+	 * Quickstep touch boost. Last, after every step that can fail, so the
+	 * init_fail path never frees a context the input handler can reach.
+	 */
+	gpu_dvfs_touch_boost_init(kbdev);
+#endif /* CONFIG_MALI_DVFS */
+
 	return 0;
 
 init_fail:
@@ -417,6 +425,12 @@ static void kbase_platform_exynos5_term(struct kbase_device *kbdev)
 	gpu_notifier_term();
 
 #ifdef CONFIG_MALI_DVFS
+	/*
+	 * Stop the touch boost first. The driver is built in and never
+	 * unloaded, so a kick that passed its ready check just before this
+	 * (and runs on into the freed context) is an accepted race.
+	 */
+	gpu_dvfs_touch_boost_term(kbdev);
 	gpu_dvfs_handler_deinit(kbdev);
 #endif /* CONFIG_MALI_DVFS */
 

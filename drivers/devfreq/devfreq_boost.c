@@ -88,6 +88,14 @@ int __weak gpu_dvfs_input_boost_lock(int clock)
 	return -ENODEV;
 }
 
+void __weak gpu_dvfs_touch_boost_kick(void)
+{
+}
+
+void __weak gpu_dvfs_touch_boost_cancel(void)
+{
+}
+
 static void boost_dev_set(struct boost_dev *b, bool max_boost,
 			  unsigned int freq)
 {
@@ -169,6 +177,8 @@ void devfreq_boost_kick_max(enum df_device device, unsigned int duration_ms)
 static void devfreq_unboost_all(struct df_boost_drv *d)
 {
 	int i;
+
+	gpu_dvfs_touch_boost_cancel();
 
 	for (i = 0; i < DEVFREQ_MAX; i++) {
 		struct boost_dev *b = d->devices + i;
@@ -263,6 +273,10 @@ static void devfreq_boost_input_event(struct input_handle *handle,
 
 	if (!d->screen_awake)
 		return;
+
+	/* GPU soft touch floor (independent of gpu_boost_mhz), one per packet */
+	if (enabled && type == EV_SYN && code == SYN_REPORT)
+		gpu_dvfs_touch_boost_kick();
 
 	for (i = 0; i < DEVFREQ_MAX; i++)
 		__devfreq_boost_kick(d->devices + i);

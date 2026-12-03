@@ -243,19 +243,40 @@ static int gpu_dvfs_governor_booster(struct exynos_context *platform, int utiliz
  * levels if it overshoots half way to 100%; clock down one level only after
  * the utilization has stayed below the level's min threshold for the level's
  * hysteresis (down_staycount) number of calls.
+ *
+ * While a touch boost window is open (gpu_dvfs_touch_boost_floor()), never
+ * go below the touch boost clock and keep the down hysteresis full at it,
+ * and use the touch boost up/down thresholds where they are more eager than
+ * the table. After the window the clock decays through the normal hysteresis.
  */
 static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int utilization)
 {
-	int level_max, level_min;
+	int level_max, level_min, level_limit, up_thr, down_thr, floor_clk, floor_level = -1;
 
 	DVFS_ASSERT(platform);
 
 	level_max = gpu_dvfs_get_level(platform->gpu_max_clock);
 	level_min = gpu_dvfs_get_level(platform->gpu_min_clock);
+	level_limit = gpu_dvfs_get_level(platform->gpu_max_clock_limit);
+	up_thr = platform->table[platform->step].max_threshold;
+	down_thr = platform->table[platform->step].min_threshold;
 
-	if ((platform->step > level_max) && (utilization > platform->table[platform->step].max_threshold)) {
-		if ((platform->step >= level_max + 2)
-				&& (utilization > (100 + platform->table[platform->step].max_threshold) / 2)) {
+	/* touch boost window: soft floor + eager thresholds */
+	floor_clk = gpu_dvfs_touch_boost_floor(platform);
+	if (floor_clk > 0) {
+		floor_level = gpu_dvfs_get_level(floor_clk);
+		if ((floor_level < level_max) || (floor_level >= level_min))
+			floor_level = -1;
+	}
+	if (floor_level >= 0) {
+		if ((platform->tb.up_threshold > 0) && (platform->step > level_limit))
+			up_thr = MIN(up_thr, platform->tb.up_threshold);
+		if ((platform->tb.down_threshold > 0) && (platform->step < floor_level))
+			down_thr = MIN(down_thr, platform->tb.down_threshold);
+	}
+
+	if ((platform->step > level_max) && (utilization > up_thr)) {
+		if ((platform->step >= level_max + 2) && (utilization > (100 + up_thr) / 2)) {
 			platform->step -= 2;
 			platform->down_requirement = platform->table[platform->step].down_staycount / 2;
 		} else {
@@ -271,14 +292,25 @@ static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int util
 #endif
 		if (platform->down_requirement < 1)
 			platform->down_requirement = 1;
-	} else if ((platform->step < level_min) && (utilization < platform->table[platform->step].min_threshold)) {
-		platform->down_requirement--;
-		if (platform->down_requirement <= 0) {
-			platform->step++;
+	} else if ((platform->step < level_min) && (utilization < down_thr)) {
+		if ((floor_level >= 0) && (platform->step >= floor_level)) {
+			/* at (or under) the touch floor: no step down, keep hysteresis full */
 			platform->down_requirement = platform->table[platform->step].down_staycount;
+		} else {
+			platform->down_requirement--;
+			if (platform->down_requirement <= 0) {
+				platform->step++;
+				platform->down_requirement = platform->table[platform->step].down_staycount;
+			}
 		}
 	} else {
 		platform->down_requirement = platform->table[platform->step].down_staycount;
+	}
+
+	if ((floor_level >= 0) && (platform->step > floor_level)) {	/* below the floor: lift */
+		platform->step = floor_level;
+		platform->down_requirement = platform->table[floor_level].down_staycount;
+		platform->tb.gov_clamps++;
 	}
 
 	DVFS_ASSERT((platform->step >= level_max) && (platform->step <= level_min));
@@ -371,6 +403,7 @@ int gpu_dvfs_governor_setting(struct exynos_context *platform, int governor_type
 
 	platform->down_requirement = 1;
 	platform->governor_type = governor_type;
+	platform->tb.until = jiffies;	/* expire any touch boost window */
 
 	gpu_dvfs_init_time_in_state();
 #else /* CONFIG_MALI_DVFS */

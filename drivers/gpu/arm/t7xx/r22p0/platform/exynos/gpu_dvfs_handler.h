@@ -59,6 +59,21 @@ int gpu_dvfs_get_step(void);
 
 int gpu_dvfs_decide_max_clock(struct exynos_context *platform);
 
+/* gpu_dvfs_api.c: Quickstep touch boost (soft floor fed by input events) */
+#define GPU_TOUCH_BOOST_DEF_CLOCK	544
+#define GPU_TOUCH_BOOST_DEF_MS		300
+#define GPU_TOUCH_BOOST_DEF_UP_THR	70
+#define GPU_TOUCH_BOOST_DEF_DOWN_THR	55
+#define GPU_TOUCH_BOOST_MAX_MS		2000
+struct exynos_context;
+int gpu_dvfs_touch_boost_floor(struct exynos_context *platform);	/* any ctx, lockless */
+bool gpu_dvfs_touch_boost_clock_ok(int clock);
+void gpu_dvfs_touch_boost_kick(void);					/* atomic-safe */
+void gpu_dvfs_touch_boost_cancel(void);					/* any ctx, store only */
+void gpu_dvfs_touch_boost_poke(struct exynos_context *platform);	/* any ctx, queue only */
+int gpu_dvfs_touch_boost_init(struct kbase_device *kbdev);
+void gpu_dvfs_touch_boost_term(struct kbase_device *kbdev);
+
 /* gpu_utilization */
 int gpu_dvfs_start_env_data_gathering(struct kbase_device *kbdev);
 int gpu_dvfs_stop_env_data_gathering(struct kbase_device *kbdev);

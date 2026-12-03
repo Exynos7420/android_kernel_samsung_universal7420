@@ -201,6 +201,23 @@ typedef struct _gpu_dvfs_env_data {
 	int hwcnt;
 } gpu_dvfs_env_data;
 
+/*
+ * Quickstep touch boost: a soft clock floor that input events (via
+ * devfreq_boost) keep open for window_ms. See gpu_dvfs_touch_boost_* in
+ * gpu_dvfs_api.c.
+ */
+struct gpu_touch_boost {
+	bool ready;			/* set last in init (after smp_wmb), cleared first in term */
+	bool enabled;			/* sysfs touch_boost */
+	int clock;			/* MHz, table clock, gpu_min_clock < clock <= gpu_max_clock_limit */
+	unsigned int window_ms;		/* sysfs touch_boost_ms, 0 = never active */
+	int up_threshold;		/* %, 0 = off */
+	int down_threshold;		/* %, 0 = off */
+	unsigned long until;		/* jiffies deadline; ACCESS_ONCE only (arm64: single-copy atomic) */
+	struct work_struct work;
+	unsigned int events, kicks, raises, pokes, gov_clamps;	/* racy debug stats */
+};
+
 struct exynos_context {
 	/* lock variables */
 	struct mutex gpu_clock_lock;
@@ -245,6 +262,9 @@ struct exynos_context {
 		int highspeed_delay;
 		int delay_count;
 	} interactive;
+
+	/* Quickstep touch boost (soft floor fed by input events) */
+	struct gpu_touch_boost tb;
 #ifdef CONFIG_CPU_THERMAL_IPA
 	int norm_utilisation;
 	int freq_for_normalisation;

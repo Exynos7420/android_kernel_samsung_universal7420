@@ -785,6 +785,213 @@ static ssize_t set_down_staycount(struct device *dev, struct device_attribute *a
 	return count;
 }
 
+/*
+ * Quickstep touch boost (see gpu_dvfs_api.c). The up/down thresholds must
+ * stay at least 10 apart: to lower the up threshold, lower the down
+ * threshold first.
+ */
+static ssize_t show_touch_boost(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", ACCESS_ONCE(platform->tb.enabled) ? 1 : 0);
+}
+
+static ssize_t set_touch_boost(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long flags;
+	int v;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if (v == 0) {
+		spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+		platform->tb.enabled = false;
+		platform->tb.until = jiffies;
+		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+	} else if (v == 1) {
+		if (!gpu_dvfs_touch_boost_clock_ok(ACCESS_ONCE(platform->tb.clock)))
+			return -EINVAL;
+		spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+		platform->tb.enabled = true;
+		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+	} else {
+		return -EINVAL;
+	}
+
+	return count;
+}
+
+static ssize_t show_touch_boost_clock(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", ACCESS_ONCE(platform->tb.clock));
+}
+
+static ssize_t set_touch_boost_clock(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long flags;
+	int v;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if (!gpu_dvfs_touch_boost_clock_ok(v))
+		return -EINVAL;
+
+	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+	platform->tb.clock = v;
+	spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+
+	return count;
+}
+
+static ssize_t show_touch_boost_ms(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%u\n", ACCESS_ONCE(platform->tb.window_ms));
+}
+
+static ssize_t set_touch_boost_ms(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long flags;
+	int v;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if ((v < 0) || (v > GPU_TOUCH_BOOST_MAX_MS))
+		return -EINVAL;
+
+	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+	platform->tb.window_ms = v;
+	if (v == 0)
+		platform->tb.until = jiffies;
+	spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+
+	return count;
+}
+
+static ssize_t show_touch_boost_up_threshold(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", ACCESS_ONCE(platform->tb.up_threshold));
+}
+
+static ssize_t set_touch_boost_up_threshold(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long flags;
+	int v;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if ((v != 0) && ((v < 50) || (v > 99)))
+		return -EINVAL;
+
+	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+	if ((v > 0) && (platform->tb.down_threshold > 0) && (platform->tb.down_threshold > v - 10)) {
+		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+		return -EINVAL;
+	}
+	platform->tb.up_threshold = v;
+	spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+
+	return count;
+}
+
+static ssize_t show_touch_boost_down_threshold(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", ACCESS_ONCE(platform->tb.down_threshold));
+}
+
+static ssize_t set_touch_boost_down_threshold(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	unsigned long flags;
+	int v;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if ((v != 0) && ((v < 10) || (v > 70)))
+		return -EINVAL;
+
+	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+	if ((v > 0) && (platform->tb.up_threshold > 0) && (v > platform->tb.up_threshold - 10)) {
+		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+		return -EINVAL;
+	}
+	platform->tb.down_threshold = v;
+	spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+
+	return count;
+}
+
+static ssize_t show_touch_boost_status(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	unsigned long now, until;
+	bool active;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	now = jiffies;
+	until = ACCESS_ONCE(platform->tb.until);
+	active = time_before(now, until);
+
+	return snprintf(buf, PAGE_SIZE,
+		"enabled=%d clock=%d window_ms=%u up_threshold=%d down_threshold=%d active=%d remaining_ms=%u floor=%d cur_clock=%d events=%u kicks=%u raises=%u pokes=%u gov_clamps=%u\n",
+		ACCESS_ONCE(platform->tb.enabled) ? 1 : 0, ACCESS_ONCE(platform->tb.clock),
+		ACCESS_ONCE(platform->tb.window_ms), ACCESS_ONCE(platform->tb.up_threshold),
+		ACCESS_ONCE(platform->tb.down_threshold), active ? 1 : 0,
+		active ? jiffies_to_msecs(until - now) : 0u,
+		gpu_dvfs_touch_boost_floor(platform), platform->cur_clock,
+		platform->tb.events, platform->tb.kicks, platform->tb.raises,
+		platform->tb.pokes, platform->tb.gov_clamps);
+}
+
 static ssize_t show_highspeed_clock(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	ssize_t ret = 0;
@@ -1565,6 +1772,12 @@ DEVICE_ATTR(dvfs_min_lock_status, S_IRUGO, show_min_lock_status, NULL);
 DEVICE_ATTR(dvfs_max_lock, S_IRUGO|S_IWUSR, show_max_lock_dvfs, set_max_lock_dvfs);
 DEVICE_ATTR(dvfs_min_lock, S_IRUGO|S_IWUSR, show_min_lock_dvfs, set_min_lock_dvfs);
 DEVICE_ATTR(down_staycount, S_IRUGO|S_IWUSR, show_down_staycount, set_down_staycount);
+DEVICE_ATTR(touch_boost, S_IRUGO|S_IWUSR, show_touch_boost, set_touch_boost);
+DEVICE_ATTR(touch_boost_clock, S_IRUGO|S_IWUSR, show_touch_boost_clock, set_touch_boost_clock);
+DEVICE_ATTR(touch_boost_ms, S_IRUGO|S_IWUSR, show_touch_boost_ms, set_touch_boost_ms);
+DEVICE_ATTR(touch_boost_up_threshold, S_IRUGO|S_IWUSR, show_touch_boost_up_threshold, set_touch_boost_up_threshold);
+DEVICE_ATTR(touch_boost_down_threshold, S_IRUGO|S_IWUSR, show_touch_boost_down_threshold, set_touch_boost_down_threshold);
+DEVICE_ATTR(touch_boost_status, S_IRUGO, show_touch_boost_status, NULL);
 DEVICE_ATTR(highspeed_clock, S_IRUGO|S_IWUSR, show_highspeed_clock, set_highspeed_clock);
 DEVICE_ATTR(highspeed_load, S_IRUGO|S_IWUSR, show_highspeed_load, set_highspeed_load);
 DEVICE_ATTR(highspeed_delay, S_IRUGO|S_IWUSR, show_highspeed_delay, set_highspeed_delay);
@@ -2134,6 +2347,36 @@ int gpu_create_sysfs_file(struct device *dev)
 		goto out;
 	}
 
+	if (device_create_file(dev, &dev_attr_touch_boost)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost]\n");
+		goto out;
+	}
+
+	if (device_create_file(dev, &dev_attr_touch_boost_clock)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_clock]\n");
+		goto out;
+	}
+
+	if (device_create_file(dev, &dev_attr_touch_boost_ms)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_ms]\n");
+		goto out;
+	}
+
+	if (device_create_file(dev, &dev_attr_touch_boost_up_threshold)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_up_threshold]\n");
+		goto out;
+	}
+
+	if (device_create_file(dev, &dev_attr_touch_boost_down_threshold)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_down_threshold]\n");
+		goto out;
+	}
+
+	if (device_create_file(dev, &dev_attr_touch_boost_status)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_status]\n");
+		goto out;
+	}
+
 	if (device_create_file(dev, &dev_attr_highspeed_clock)) {
 		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [highspeed_clock]\n");
 		goto out;
@@ -2268,6 +2511,12 @@ void gpu_remove_sysfs_file(struct device *dev)
 	device_remove_file(dev, &dev_attr_dvfs_max_lock);
 	device_remove_file(dev, &dev_attr_dvfs_min_lock);
 	device_remove_file(dev, &dev_attr_down_staycount);
+	device_remove_file(dev, &dev_attr_touch_boost);
+	device_remove_file(dev, &dev_attr_touch_boost_clock);
+	device_remove_file(dev, &dev_attr_touch_boost_ms);
+	device_remove_file(dev, &dev_attr_touch_boost_up_threshold);
+	device_remove_file(dev, &dev_attr_touch_boost_down_threshold);
+	device_remove_file(dev, &dev_attr_touch_boost_status);
 	device_remove_file(dev, &dev_attr_highspeed_clock);
 	device_remove_file(dev, &dev_attr_highspeed_load);
 	device_remove_file(dev, &dev_attr_highspeed_delay);

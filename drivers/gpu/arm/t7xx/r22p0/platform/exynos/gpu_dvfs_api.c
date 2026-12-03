@@ -44,6 +44,9 @@ extern struct kbase_device *pkbdev;
 static int gpu_check_target_clock(struct exynos_context *platform, int clock)
 {
 	int target_clock = clock;
+#ifdef CONFIG_MALI_DVFS
+	int floor;
+#endif /* CONFIG_MALI_DVFS */
 
 	DVFS_ASSERT(platform);
 
@@ -59,6 +62,16 @@ static int gpu_check_target_clock(struct exynos_context *platform, int clock)
 	if ((platform->min_lock > 0) && (platform->power_status) &&
 			((target_clock < platform->min_lock) || (platform->cur_clock < platform->min_lock)))
 		target_clock = platform->min_lock;
+
+	/*
+	 * Quickstep touch boost soft floor. Applied after the min lock (that
+	 * block can lower a target to min_lock while cur_clock < min_lock) and
+	 * before the max lock, so the result is max(floor, min lock) and
+	 * thermal/user max locks still win.
+	 */
+	floor = gpu_dvfs_touch_boost_floor(platform);
+	if ((floor > 0) && (platform->power_status) && (target_clock < floor))
+		target_clock = floor;
 
 	if ((platform->max_lock > 0) && (target_clock > platform->max_lock))
 		target_clock = platform->max_lock;
@@ -398,6 +411,184 @@ int gpu_dvfs_input_boost_lock(int clock)
 		return gpu_dvfs_clock_lock(GPU_DVFS_MIN_LOCK, INPUT_BOOST_LOCK, clock);
 
 	return gpu_dvfs_clock_lock(GPU_DVFS_MIN_UNLOCK, INPUT_BOOST_LOCK, 0);
+}
+
+/*
+ * Quickstep touch boost.
+ *
+ * Every input packet seen by devfreq_boost (screen on, devfreq_boost enabled)
+ * calls gpu_dvfs_touch_boost_kick(), which extends a jiffies window
+ * (tb.until). While the window is open and the governor is Quickstep:
+ *  - the governor never steps below tb.clock and holds its down hysteresis
+ *    full at the floor, and uses tb.up_threshold/tb.down_threshold when they
+ *    are more eager than the table;
+ *  - gpu_check_target_clock() floors every clock set (power-on, TMU
+ *    re-apply), after the min lock and before the max lock, so thermal and
+ *    user max locks still win.
+ * On the inactive->active edge tb.work raises the clock to the floor at once,
+ * without running the governor or consuming the utilization window. When
+ * the window ends nothing happens at that instant: the governor decays one
+ * level per down_staycount ticks. No lock slot is used.
+ */
+#ifdef CONFIG_CPU_THERMAL_IPA
+void ipa_mali_dvfs_requested(unsigned int freq);
+#endif /* CONFIG_CPU_THERMAL_IPA */
+
+bool gpu_dvfs_touch_boost_clock_ok(int clock)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	return platform && gpu_dvfs_get_level(clock) >= 0 &&
+		clock > platform->gpu_min_clock && clock <= platform->gpu_max_clock_limit;
+}
+
+int gpu_dvfs_touch_boost_floor(struct exynos_context *platform)
+{
+	if (!platform || !ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
+			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
+		return 0;
+	if (!time_before(jiffies, ACCESS_ONCE(platform->tb.until)))
+		return 0;
+	return ACCESS_ONCE(platform->tb.clock);
+}
+
+/*
+ * Called from devfreq_boost's input .event: dev->event_lock held, IRQs off.
+ * Only loads/stores and queue_work. No Mali lock, no sleeping, no printk.
+ */
+void gpu_dvfs_touch_boost_kick(void)
+{
+	struct kbase_device *kbdev = ACCESS_ONCE(pkbdev);
+	struct exynos_context *platform;
+	unsigned long now, old, new;
+	unsigned int win;
+
+	if (!kbdev)
+		return;
+	platform = (struct exynos_context *)ACCESS_ONCE(kbdev->platform_context);
+	if (!platform || !ACCESS_ONCE(platform->tb.ready))
+		return;
+	smp_rmb();
+	platform->tb.events++;
+	if (!ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
+			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
+		return;
+	win = ACCESS_ONCE(platform->tb.window_ms);
+	if (!win)
+		return;
+	now = jiffies;
+	old = ACCESS_ONCE(platform->tb.until);
+	new = now + msecs_to_jiffies(win);
+	if (time_after(new, old))
+		ACCESS_ONCE(platform->tb.until) = new;	/* extend only */
+	if (!time_before(now, old)) {			/* inactive -> active edge */
+		platform->tb.kicks++;
+		queue_work(system_highpri_wq, &platform->tb.work);
+	}
+}
+
+/* Screen off / devfreq_boost disabled: expire the window, no clock change. */
+void gpu_dvfs_touch_boost_cancel(void)
+{
+	struct kbase_device *kbdev = ACCESS_ONCE(pkbdev);
+	struct exynos_context *platform;
+
+	if (!kbdev)
+		return;
+	platform = (struct exynos_context *)ACCESS_ONCE(kbdev->platform_context);
+	if (!platform || !ACCESS_ONCE(platform->tb.ready))
+		return;
+	ACCESS_ONCE(platform->tb.until) = jiffies;	/* governor decays from here */
+}
+
+/* GPU back from the DVS window: re-apply a kick the work had to drop. */
+void gpu_dvfs_touch_boost_poke(struct exynos_context *platform)
+{
+	int floor;
+
+	if (!platform || !ACCESS_ONCE(platform->tb.ready))
+		return;
+	floor = gpu_dvfs_touch_boost_floor(platform);
+	if (floor && platform->cur_clock < floor) {
+		platform->tb.pokes++;
+		queue_work(system_highpri_wq, &platform->tb.work);
+	}
+}
+
+/*
+ * Process context (system_highpri_wq). Applies the floor now, without running
+ * the governor or consuming the utilization window. Same lock order as the
+ * tick: handler_lock -> gpu_clock_lock -> pm_domain access_lock; the spinlock
+ * is taken with no mutex-protected call inside it. Never flushes the DVFS wq or
+ * touches runtime PM.
+ */
+static void gpu_dvfs_touch_boost_work(struct work_struct *work)
+{
+	struct exynos_context *platform = container_of(work, struct exynos_context, tb.work);
+	unsigned long flags;
+	int floor, eff, prev;
+
+	mutex_lock(&platform->gpu_dvfs_handler_lock);
+	floor = gpu_dvfs_touch_boost_floor(platform);
+	if (!floor || !platform->power_status || platform->dvs_is_enabled)
+		goto out;
+	eff = floor;
+	if (platform->max_lock > 0 && platform->max_lock < eff)
+		eff = platform->max_lock;
+	prev = platform->cur_clock;
+	if (prev >= eff)
+		goto out;
+	/* check_target: min lock, floor, then the max lock cap */
+	gpu_set_target_clk_vol(floor, false);
+	if (platform->cur_clock > prev) {
+		spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+		platform->down_requirement = platform->table[platform->step].down_staycount;
+		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+		platform->tb.raises++;
+#ifdef CONFIG_CPU_THERMAL_IPA
+		ipa_mali_dvfs_requested(platform->cur_clock);
+#endif /* CONFIG_CPU_THERMAL_IPA */
+	}
+out:
+	mutex_unlock(&platform->gpu_dvfs_handler_lock);
+}
+
+int gpu_dvfs_touch_boost_init(struct kbase_device *kbdev)
+{
+	struct exynos_context *platform = (struct exynos_context *)kbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+	platform->tb.until = jiffies;
+	platform->tb.clock = GPU_TOUCH_BOOST_DEF_CLOCK;
+	platform->tb.window_ms = GPU_TOUCH_BOOST_DEF_MS;
+	platform->tb.up_threshold = GPU_TOUCH_BOOST_DEF_UP_THR;
+	platform->tb.down_threshold = GPU_TOUCH_BOOST_DEF_DOWN_THR;
+	INIT_WORK(&platform->tb.work, gpu_dvfs_touch_boost_work);
+	smp_wmb();
+	platform->tb.enabled = gpu_dvfs_touch_boost_clock_ok(platform->tb.clock);
+	if (!platform->tb.enabled)
+		GPU_LOG(DVFS_WARNING, DUMMY, 0u, 0u, "%s: invalid default clock %d, touch boost off\n",
+				__func__, platform->tb.clock);
+	smp_wmb();
+	platform->tb.ready = true;
+	return 0;
+}
+
+/*
+ * The Mali driver is built in and never unloaded; a kick racing with term
+ * (after the ready check) is accepted.
+ */
+void gpu_dvfs_touch_boost_term(struct kbase_device *kbdev)
+{
+	struct exynos_context *platform = (struct exynos_context *)kbdev->platform_context;
+
+	if (!platform || !platform->tb.ready)
+		return;
+	platform->tb.ready = false;
+	platform->tb.enabled = false;
+	smp_wmb();
+	cancel_work_sync(&platform->tb.work);
 }
 
 void gpu_dvfs_timer_control(bool enable)

@@ -181,6 +181,10 @@ static int gpu_power_on(struct kbase_device *kbdev)
 			GPU_LOG(DVFS_INFO, DUMMY, 0u, 0u, "already power on\n");
 			gpu_control_enable_clock(kbdev);
 		}
+#ifdef CONFIG_MALI_DVFS
+		/* back from the DVS window: re-apply a touch boost kick that was dropped */
+		gpu_dvfs_touch_boost_poke(platform);
+#endif /* CONFIG_MALI_DVFS */
 		return 0;
 	} else if (ret == 0) {
 		return 1;
