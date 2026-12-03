@@ -65,8 +65,14 @@ int gpu_dvfs_decide_max_clock(struct exynos_context *platform);
 #define GPU_TOUCH_BOOST_DEF_UP_THR	70
 #define GPU_TOUCH_BOOST_DEF_DOWN_THR	55
 #define GPU_TOUCH_BOOST_MAX_MS		2000
+/* a touch_boost_hold expires this long after the last hold write (dead HAL guard) */
+#ifndef GPU_TOUCH_BOOST_HOLD_MAX_MS
+#define GPU_TOUCH_BOOST_HOLD_MAX_MS	10000
+#endif
 struct exynos_context;
 int gpu_dvfs_touch_boost_floor(struct exynos_context *platform);	/* any ctx, lockless */
+int gpu_dvfs_touch_boost_hold_get(struct exynos_context *platform, unsigned int *remaining_ms);	/* any ctx, lockless */
+int gpu_dvfs_touch_boost_hold(struct exynos_context *platform, int clock);	/* process ctx */
 bool gpu_dvfs_touch_boost_clock_ok(int clock);
 void gpu_dvfs_touch_boost_kick(void);					/* atomic-safe */
 void gpu_dvfs_touch_boost_cancel(void);					/* any ctx, store only */

@@ -816,6 +816,7 @@ static ssize_t set_touch_boost(struct device *dev, struct device_attribute *attr
 		spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
 		platform->tb.enabled = false;
 		platform->tb.until = jiffies;
+		platform->tb.hold_clock = 0;	/* drop the HAL hold too */
 		spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
 	} else if (v == 1) {
 		if (!gpu_dvfs_touch_boost_clock_ok(ACCESS_ONCE(platform->tb.clock)))
@@ -973,9 +974,48 @@ static ssize_t set_touch_boost_down_threshold(struct device *dev, struct device_
 	return count;
 }
 
+/*
+ * Power HAL hold (level style): a valid boost clock (same rule as
+ * touch_boost_clock) holds the soft floor at that clock until 0 is written,
+ * at most GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write. Reads show
+ * the current hold clock, 0 if none or expired.
+ */
+static ssize_t show_touch_boost_hold(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", gpu_dvfs_touch_boost_hold_get(platform, NULL));
+}
+
+static ssize_t set_touch_boost_hold(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+	int v, ret;
+	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
+
+	if (!platform)
+		return -ENODEV;
+
+	if (kstrtoint(buf, 0, &v))
+		return -EINVAL;
+
+	if ((v != 0) && !gpu_dvfs_touch_boost_clock_ok(v))
+		return -EINVAL;
+
+	ret = gpu_dvfs_touch_boost_hold(platform, v);
+	if (ret)
+		return ret;
+
+	return count;
+}
+
 static ssize_t show_touch_boost_status(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	unsigned long now, until;
+	unsigned int hold_ms;
+	int hold;
 	bool active;
 	struct exynos_context *platform = (struct exynos_context *)pkbdev->platform_context;
 
@@ -985,16 +1025,17 @@ static ssize_t show_touch_boost_status(struct device *dev, struct device_attribu
 	now = jiffies;
 	until = ACCESS_ONCE(platform->tb.until);
 	active = time_before(now, until);
+	hold = gpu_dvfs_touch_boost_hold_get(platform, &hold_ms);
 
 	return snprintf(buf, PAGE_SIZE,
-		"enabled=%d clock=%d window_ms=%u up_threshold=%d down_threshold=%d active=%d remaining_ms=%u floor=%d cur_clock=%d events=%u kicks=%u raises=%u pokes=%u gov_clamps=%u\n",
+		"enabled=%d clock=%d window_ms=%u up_threshold=%d down_threshold=%d active=%d remaining_ms=%u hold=%d hold_remaining_ms=%u floor=%d cur_clock=%d events=%u kicks=%u raises=%u pokes=%u gov_clamps=%u holds=%u\n",
 		ACCESS_ONCE(platform->tb.enabled) ? 1 : 0, ACCESS_ONCE(platform->tb.clock),
 		ACCESS_ONCE(platform->tb.window_ms), ACCESS_ONCE(platform->tb.up_threshold),
 		ACCESS_ONCE(platform->tb.down_threshold), active ? 1 : 0,
-		active ? jiffies_to_msecs(until - now) : 0u,
+		active ? jiffies_to_msecs(until - now) : 0u, hold, hold_ms,
 		gpu_dvfs_touch_boost_floor(platform), platform->cur_clock,
 		platform->tb.events, platform->tb.kicks, platform->tb.raises,
-		platform->tb.pokes, platform->tb.gov_clamps);
+		platform->tb.pokes, platform->tb.gov_clamps, platform->tb.holds);
 }
 
 static ssize_t show_highspeed_clock(struct device *dev, struct device_attribute *attr, char *buf)
@@ -1782,6 +1823,7 @@ DEVICE_ATTR(touch_boost_clock, S_IRUGO|S_IWUSR, show_touch_boost_clock, set_touc
 DEVICE_ATTR(touch_boost_ms, S_IRUGO|S_IWUSR, show_touch_boost_ms, set_touch_boost_ms);
 DEVICE_ATTR(touch_boost_up_threshold, S_IRUGO|S_IWUSR, show_touch_boost_up_threshold, set_touch_boost_up_threshold);
 DEVICE_ATTR(touch_boost_down_threshold, S_IRUGO|S_IWUSR, show_touch_boost_down_threshold, set_touch_boost_down_threshold);
+DEVICE_ATTR(touch_boost_hold, S_IRUGO|S_IWUSR, show_touch_boost_hold, set_touch_boost_hold);
 DEVICE_ATTR(touch_boost_status, S_IRUGO, show_touch_boost_status, NULL);
 DEVICE_ATTR(highspeed_clock, S_IRUGO|S_IWUSR, show_highspeed_clock, set_highspeed_clock);
 DEVICE_ATTR(highspeed_load, S_IRUGO|S_IWUSR, show_highspeed_load, set_highspeed_load);
@@ -2377,6 +2419,11 @@ int gpu_create_sysfs_file(struct device *dev)
 		goto out;
 	}
 
+	if (device_create_file(dev, &dev_attr_touch_boost_hold)) {
+		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_hold]\n");
+		goto out;
+	}
+
 	if (device_create_file(dev, &dev_attr_touch_boost_status)) {
 		GPU_LOG(DVFS_ERROR, DUMMY, 0u, 0u, "couldn't create sysfs file [touch_boost_status]\n");
 		goto out;
@@ -2521,6 +2568,7 @@ void gpu_remove_sysfs_file(struct device *dev)
 	device_remove_file(dev, &dev_attr_touch_boost_ms);
 	device_remove_file(dev, &dev_attr_touch_boost_up_threshold);
 	device_remove_file(dev, &dev_attr_touch_boost_down_threshold);
+	device_remove_file(dev, &dev_attr_touch_boost_hold);
 	device_remove_file(dev, &dev_attr_touch_boost_status);
 	device_remove_file(dev, &dev_attr_highspeed_clock);
 	device_remove_file(dev, &dev_attr_highspeed_load);

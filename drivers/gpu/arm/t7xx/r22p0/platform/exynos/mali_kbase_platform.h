@@ -203,8 +203,8 @@ typedef struct _gpu_dvfs_env_data {
 
 /*
  * Quickstep touch boost: a soft clock floor that input events (via
- * devfreq_boost) keep open for window_ms. See gpu_dvfs_touch_boost_* in
- * gpu_dvfs_api.c.
+ * devfreq_boost) keep open for window_ms, and that the power HAL can hold
+ * through touch_boost_hold. See gpu_dvfs_touch_boost_* in gpu_dvfs_api.c.
  */
 struct gpu_touch_boost {
 	bool enabled;			/* sysfs touch_boost */
@@ -213,8 +213,10 @@ struct gpu_touch_boost {
 	int up_threshold;		/* %, 0 = off */
 	int down_threshold;		/* %, 0 = off */
 	unsigned long until;		/* jiffies deadline; ACCESS_ONCE only (arm64: single-copy atomic) */
+	int hold_clock;			/* MHz, sysfs touch_boost_hold (power HAL), 0 = no hold */
+	unsigned long hold_until;	/* jiffies deadline of the hold (safety timeout); ACCESS_ONCE only */
 	struct work_struct work;
-	unsigned int events, kicks, raises, pokes, gov_clamps;	/* racy debug stats */
+	unsigned int events, kicks, raises, pokes, gov_clamps, holds;	/* racy debug stats */
 };
 
 struct exynos_context {

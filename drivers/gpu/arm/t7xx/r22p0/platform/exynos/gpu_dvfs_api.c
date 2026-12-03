@@ -432,6 +432,14 @@ int gpu_dvfs_input_boost_lock(int clock)
  * without running the governor or consuming the utilization window. When
  * the window ends nothing happens at that instant: the governor decays one
  * level per down_staycount ticks. No lock slot is used.
+ *
+ * The power HAL can also hold the floor through sysfs touch_boost_hold
+ * (level style: a boost clock holds, 0 releases), for as long as it considers
+ * the interaction active (e.g. until the display is idle). The floor is then
+ * max(window clock if the window is open, hold clock), capped by the max lock.
+ * A hold expires GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write, so a
+ * dead HAL can never pin the floor. Release, expiry and cancel behave like the
+ * end of a window: the governor decays through its hysteresis.
  */
 #ifdef CONFIG_CPU_THERMAL_IPA
 void ipa_mali_dvfs_requested(unsigned int freq);
@@ -457,20 +465,54 @@ bool gpu_dvfs_touch_boost_clock_ok(int clock)
 static struct exynos_context __rcu *tb_ctx;
 
 /*
- * The soft floor while a touch window is open, 0 otherwise. A max lock below
- * the boost clock caps it, so the governor never reports more than the cap
- * (plus its own utilization-based demand) to IPA.
+ * The HAL hold clock, 0 if there is none or it has expired. Raw value: it
+ * does not check enabled/governor/max lock (the floor helper does). Readers
+ * are lockless; a racing write can only make one reader see 0 or the previous
+ * hold for an instant (clock is read before the deadline, and both a release
+ * and a cancel clear the clock and expire the deadline).
+ */
+int gpu_dvfs_touch_boost_hold_get(struct exynos_context *platform, unsigned int *remaining_ms)
+{
+	unsigned long now, until;
+	int clock;
+
+	if (remaining_ms)
+		*remaining_ms = 0;
+	if (!platform)
+		return 0;
+	clock = ACCESS_ONCE(platform->tb.hold_clock);
+	if (clock <= 0)
+		return 0;
+	now = jiffies;
+	until = ACCESS_ONCE(platform->tb.hold_until);
+	if (!time_before(now, until))
+		return 0;
+	if (remaining_ms)
+		*remaining_ms = jiffies_to_msecs(until - now);
+	return clock;
+}
+
+/*
+ * The soft floor: the boost clock while a touch window is open, the HAL hold
+ * clock while a hold is active, the higher of the two if both, 0 otherwise.
+ * A max lock below it caps it, so the governor never reports more than the cap
+ * (plus its own utilization-based demand) to IPA. The single source of truth
+ * for the governor, check_target, poke and the work.
  */
 int gpu_dvfs_touch_boost_floor(struct exynos_context *platform)
 {
-	int floor, max_lock;
+	int floor = 0, hold, max_lock;
 
 	if (!platform || !ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
 			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
 		return 0;
-	if (!time_before(jiffies, ACCESS_ONCE(platform->tb.until)))
+	if (time_before(jiffies, ACCESS_ONCE(platform->tb.until)))
+		floor = ACCESS_ONCE(platform->tb.clock);
+	hold = gpu_dvfs_touch_boost_hold_get(platform, NULL);
+	if (hold > floor)
+		floor = hold;
+	if (floor <= 0)
 		return 0;
-	floor = ACCESS_ONCE(platform->tb.clock);
 	max_lock = ACCESS_ONCE(platform->max_lock);
 	if ((max_lock > 0) && (max_lock < floor))
 		floor = max_lock;
@@ -513,16 +555,69 @@ out:
 	rcu_read_unlock_sched();
 }
 
-/* Screen off / devfreq_boost disabled: expire the window, no clock change. */
+/*
+ * Screen off / devfreq_boost disabled: expire the window and drop the HAL hold
+ * (the HAL may not release in time when the screen turns off), no clock change.
+ */
 void gpu_dvfs_touch_boost_cancel(void)
 {
 	struct exynos_context *platform;
+	unsigned long now = jiffies;
 
 	rcu_read_lock_sched();
 	platform = rcu_dereference_sched(tb_ctx);
-	if (platform)
-		ACCESS_ONCE(platform->tb.until) = jiffies;	/* governor decays from here */
+	if (platform) {
+		ACCESS_ONCE(platform->tb.until) = now;	/* governor decays from here */
+		ACCESS_ONCE(platform->tb.hold_clock) = 0;
+		ACCESS_ONCE(platform->tb.hold_until) = now;
+	}
 	rcu_read_unlock_sched();
+}
+
+/*
+ * sysfs touch_boost_hold (power HAL), process context. clock (already checked
+ * with gpu_dvfs_touch_boost_clock_ok()) > 0: hold the floor at clock until it
+ * is released, at most GPU_TOUCH_BOOST_HOLD_MAX_MS after this write, and apply
+ * it at once like a kick. 0: release; the governor decays from here through
+ * its hysteresis, as after a touch window (an open window keeps its floor).
+ * The hold is stored even while touch boost is off or the governor is not
+ * Quickstep; the floor helper ignores it then, and touch_boost=0, a governor
+ * switch and cancel drop it.
+ */
+int gpu_dvfs_touch_boost_hold(struct exynos_context *platform, int clock)
+{
+	unsigned long flags, now;
+	int floor;
+
+	if (!platform)
+		return -ENODEV;
+
+	spin_lock_irqsave(&platform->gpu_dvfs_spinlock, flags);
+	now = jiffies;
+	if (clock > 0) {
+		/* deadline first: a reader seeing the new clock early only sees an expired hold */
+		ACCESS_ONCE(platform->tb.hold_until) = now + msecs_to_jiffies(GPU_TOUCH_BOOST_HOLD_MAX_MS);
+		ACCESS_ONCE(platform->tb.hold_clock) = clock;
+		platform->tb.holds++;
+	} else {
+		ACCESS_ONCE(platform->tb.hold_clock) = 0;
+		ACCESS_ONCE(platform->tb.hold_until) = now;
+	}
+	spin_unlock_irqrestore(&platform->gpu_dvfs_spinlock, flags);
+
+	if (clock <= 0)
+		return 0;
+
+	/* tb.work exists only once the context is published */
+	rcu_read_lock_sched();
+	if (rcu_dereference_sched(tb_ctx) == platform) {
+		floor = gpu_dvfs_touch_boost_floor(platform);
+		if (floor && (ACCESS_ONCE(platform->cur_clock) < floor))
+			queue_work(system_highpri_wq, &platform->tb.work);
+	}
+	rcu_read_unlock_sched();
+
+	return 0;
 }
 
 /*
@@ -588,6 +683,8 @@ int gpu_dvfs_touch_boost_init(struct kbase_device *kbdev)
 	if (!platform)
 		return -ENODEV;
 	platform->tb.until = jiffies;
+	platform->tb.hold_clock = 0;
+	platform->tb.hold_until = platform->tb.until;
 	platform->tb.clock = GPU_TOUCH_BOOST_DEF_CLOCK;
 	platform->tb.window_ms = GPU_TOUCH_BOOST_DEF_MS;
 	platform->tb.up_threshold = GPU_TOUCH_BOOST_DEF_UP_THR;

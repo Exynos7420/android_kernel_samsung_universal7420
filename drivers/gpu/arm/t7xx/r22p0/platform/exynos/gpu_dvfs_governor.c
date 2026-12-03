@@ -244,13 +244,14 @@ static int gpu_dvfs_governor_booster(struct exynos_context *platform, int utiliz
  * the utilization has stayed below the level's min threshold for the level's
  * hysteresis (down_staycount) number of calls.
  *
- * While a touch boost window is open (gpu_dvfs_touch_boost_floor(), already
- * capped by the max lock), never go below the touch boost clock and keep the
- * down hysteresis full at it, and use the touch boost up/down thresholds where
+ * While a touch boost window is open or the HAL holds the floor
+ * (gpu_dvfs_touch_boost_floor(), the higher of both, already capped by the max
+ * lock), never go below that floor and keep the down hysteresis full at it,
+ * and use the touch boost up/down thresholds where
  * they are more eager than the table, but never on the way into or out of the
  * max clock limit level, and never with a down threshold that the next lower
- * level's up threshold would undo (clock ratio guard). After the window the
- * clock decays through the normal hysteresis.
+ * level's up threshold would undo (clock ratio guard). After the window and
+ * the hold the clock decays through the normal hysteresis.
  */
 static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int utilization)
 {
@@ -431,6 +432,7 @@ int gpu_dvfs_governor_setting(struct exynos_context *platform, int governor_type
 	platform->down_requirement = 1;
 	platform->governor_type = governor_type;
 	platform->tb.until = jiffies;	/* expire any touch boost window */
+	platform->tb.hold_clock = 0;	/* and drop the HAL hold */
 
 	gpu_dvfs_init_time_in_state();
 #else /* CONFIG_MALI_DVFS */
