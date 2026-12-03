@@ -26,6 +26,7 @@ struct sugov_tunables {
 	struct gov_attr_set	attr_set;
 	unsigned int		up_rate_limit_us;
 	unsigned int		down_rate_limit_us;
+	unsigned int		iowait_boost_hold_us;
 };
 
 struct sugov_policy {
@@ -39,6 +40,7 @@ struct sugov_policy {
 	s64			min_rate_limit_ns;
 	s64			up_rate_delay_ns;
 	s64			down_rate_delay_ns;
+	s64			iowait_boost_hold_ns;
 	unsigned int		next_freq;
 	unsigned int		cached_raw_freq;
 
@@ -63,6 +65,7 @@ struct sugov_cpu {
 	bool			iowait_boost_pending;
 	unsigned int		iowait_boost;
 	u64			last_update;
+	u64			last_iowait;	/* last SCHED_CPUFREQ_IOWAIT update */
 
 	unsigned long		util;
 	unsigned long		bw_dl;
@@ -91,15 +94,23 @@ static void sugov_update_rate_limit_us(struct sugov_policy *sg_policy)
 		(s64)sg_policy->tunables->down_rate_limit_us * NSEC_PER_USEC;
 }
 
+static void sugov_update_iowait_boost_hold(struct sugov_policy *sg_policy)
+{
+	WRITE_ONCE(sg_policy->iowait_boost_hold_ns,
+		   (s64)sg_policy->tunables->iowait_boost_hold_us * NSEC_PER_USEC);
+}
+
 static void sugov_update_rate_limit_us_sync(struct sugov_policy *sg_policy)
 {
 	/*
-	 * Serialize with rate_limit_us_store() to prevent this path from using
+	 * Serialize with rate_limit_us_store() (and
+	 * iowait_boost_hold_us_store()) to prevent this path from using
 	 * a stale rate limit tunable value to set the limit for the given
 	 * policy.
 	 */
 	mutex_lock(&sg_policy->tunables->attr_set.update_lock);
 	sugov_update_rate_limit_us(sg_policy);
+	sugov_update_iowait_boost_hold(sg_policy);
 	mutex_unlock(&sg_policy->tunables->attr_set.update_lock);
 }
 
@@ -373,6 +384,31 @@ static void sugov_get_util(struct sugov_cpu *sg_cpu)
 }
 
 /**
+ * sugov_iowait_held() - Check whether the IO boost of a CPU is being held.
+ * @sg_cpu: the sugov data for the CPU
+ * @time: the update time from the caller
+ *
+ * With iowait_boost_hold_us set, the IO boost of a CPU is neither decayed
+ * nor reset for that long after the last IO wait wakeup on the CPU. A
+ * writer alternating between CPU-bound write() calls and fsync() waits
+ * otherwise loses the boost to the halving on every frequency evaluation
+ * without a pending IO wait wakeup and never gets past ~25%.
+ *
+ * Since last_update >= last_iowait, a held CPU has also been updated
+ * within the hold: a CPU which went idle stops being held, and is then
+ * reset after one idle tick as usual, at the first evaluation of its
+ * policy after the hold has expired.
+ *
+ * 0 (the default) disables the hold: mainline behaviour.
+ */
+static bool sugov_iowait_held(struct sugov_cpu *sg_cpu, u64 time)
+{
+	s64 hold_ns = READ_ONCE(sg_cpu->sg_policy->iowait_boost_hold_ns);
+
+	return hold_ns && (s64)(time - sg_cpu->last_iowait) <= hold_ns;
+}
+
+/**
  * sugov_iowait_reset() - Reset the IO boost status of a CPU.
  * @sg_cpu: the sugov data for the CPU to boost
  * @time: the update time from the caller
@@ -390,6 +426,10 @@ static bool sugov_iowait_reset(struct sugov_cpu *sg_cpu, u64 time,
 
 	/* Reset boost only if a tick has elapsed since last request */
 	if (delta_ns <= TICK_NSEC)
+		return false;
+
+	/* ... and the boost is not held */
+	if (sugov_iowait_held(sg_cpu, time))
 		return false;
 
 	sg_cpu->iowait_boost = set_iowait_boost ? IOWAIT_BOOST_MIN : 0;
@@ -416,10 +456,21 @@ static void sugov_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
 			       unsigned int flags)
 {
 	bool set_iowait_boost = flags & SCHED_CPUFREQ_IOWAIT;
+	bool reset;
 
 	/* Reset boost if the CPU appears to have been idle enough */
-	if (sg_cpu->iowait_boost &&
-	    sugov_iowait_reset(sg_cpu, time, set_iowait_boost))
+	reset = sg_cpu->iowait_boost &&
+		sugov_iowait_reset(sg_cpu, time, set_iowait_boost);
+
+	/*
+	 * Restart the hold only after the reset decision, which has to see
+	 * the previous IO wait wakeup: once the hold has expired, a wakeup
+	 * after an idle tick restarts from IOWAIT_BOOST_MIN as in mainline.
+	 */
+	if (set_iowait_boost)
+		sg_cpu->last_iowait = time;
+
+	if (reset)
 		return;
 
 	/* Boost only tasks waking up after IO */
@@ -456,6 +507,8 @@ static void sugov_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
  * A CPU which also appears to have been idle for at least one tick has also
  * its IO boost utilization reset.
  *
+ * Neither happens while the boost is held, see sugov_iowait_held().
+ *
  * This mechanism is designed to boost high frequently IO waiting tasks, while
  * being more conservative on tasks which does sporadic IO operations.
  */
@@ -471,9 +524,10 @@ static void sugov_iowait_apply(struct sugov_cpu *sg_cpu, u64 time)
 	if (sugov_iowait_reset(sg_cpu, time, false))
 		return;
 
-	if (!sg_cpu->iowait_boost_pending) {
+	if (!sg_cpu->iowait_boost_pending &&
+	    !sugov_iowait_held(sg_cpu, time)) {
 		/*
-		 * No boost pending; reduce the boost value.
+		 * No boost pending and not held; reduce the boost value.
 		 */
 		sg_cpu->iowait_boost >>= 1;
 		if (sg_cpu->iowait_boost < IOWAIT_BOOST_MIN) {
@@ -737,12 +791,40 @@ static ssize_t down_rate_limit_us_store(struct gov_attr_set *attr_set,
 	return count;
 }
 
+static ssize_t iowait_boost_hold_us_show(struct gov_attr_set *attr_set,
+					 char *buf)
+{
+	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
+
+	return sprintf(buf, "%u\n", tunables->iowait_boost_hold_us);
+}
+
+static ssize_t iowait_boost_hold_us_store(struct gov_attr_set *attr_set,
+					  const char *buf, size_t count)
+{
+	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
+	struct sugov_policy *sg_policy;
+	unsigned int hold_us;
+
+	if (kstrtouint(buf, 10, &hold_us))
+		return -EINVAL;
+
+	tunables->iowait_boost_hold_us = hold_us;
+
+	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook)
+		sugov_update_iowait_boost_hold(sg_policy);
+
+	return count;
+}
+
 static struct governor_attr up_rate_limit_us = __ATTR_RW(up_rate_limit_us);
 static struct governor_attr down_rate_limit_us = __ATTR_RW(down_rate_limit_us);
+static struct governor_attr iowait_boost_hold_us = __ATTR_RW(iowait_boost_hold_us);
 
 static struct attribute *sugov_attrs[] = {
 	&up_rate_limit_us.attr,
 	&down_rate_limit_us.attr,
+	&iowait_boost_hold_us.attr,
 	NULL
 };
 ATTRIBUTE_GROUPS(sugov);
