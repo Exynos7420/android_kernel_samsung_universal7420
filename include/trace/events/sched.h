@@ -734,39 +734,6 @@ TRACE_EVENT(sched_hmp_offload_succeed,
 		__entry->dest_cpu)
 );
 
-TRACE_EVENT(sched_hp_event_thread_group,
-
-	TP_PROTO(struct task_struct *g_tsk, struct task_struct *tsk, unsigned long g_ratio, int nr_thread_gr, unsigned long load_avg_ratio, char *label),
-
-	TP_ARGS(g_tsk, tsk, g_ratio, nr_thread_gr, load_avg_ratio, label),
-
-	TP_STRUCT__entry(
-		__array(char, comm, TASK_COMM_LEN)
-		__array(char, comm2, TASK_COMM_LEN)
-		__field(pid_t, g_pid)
-		__field(pid_t, pid)
-		__field(unsigned long, g_ratio)
-		__field(int, nr_thread_gr)
-		__field(unsigned long, load_avg_ratio)
-		__array(char, label, 64)
-	),
-
-	TP_fast_assign(
-		strncpy(__entry->comm, g_tsk->comm, TASK_COMM_LEN);
-		strncpy(__entry->comm2, tsk->comm, TASK_COMM_LEN);
-		__entry->g_pid            = g_tsk->pid;
-		__entry->pid            = tsk->pid;
-		__entry->g_ratio = g_ratio;
-		__entry->nr_thread_gr = nr_thread_gr;
-		__entry->load_avg_ratio = load_avg_ratio;
-		strncpy(__entry->label, label, 64);
-	),
-
-	TP_printk("g_comm %s g_pid=%d comm=%s pid=%d group_load=%lu group_cnt=%d avg_ratio=%lu label=%s",
-			__entry->comm, __entry->g_pid, __entry->comm2, __entry->pid, __entry->g_ratio,
-			__entry->nr_thread_gr, __entry->load_avg_ratio, __entry->label)
-);
-
 TRACE_EVENT(sched_hp_event_system_load,
 
 	TP_PROTO(int cpu, int data0, int data1, char *label),
@@ -811,6 +778,57 @@ TRACE_EVENT(sched_wake_idle_without_ipi,
 
 	TP_printk("cpu=%d", __entry->cpu)
 );
+
+/*
+ * Following tracepoints are not exported in tracefs and provide hooking
+ * mechanisms only for testing and debugging purposes.
+ *
+ * Postfixed with _tp to make them easily identifiable in the code.
+ */
+DECLARE_TRACE(pelt_cfs_tp,
+	TP_PROTO(struct cfs_rq *cfs_rq),
+	TP_ARGS(cfs_rq));
+
+DECLARE_TRACE(pelt_rt_tp,
+	TP_PROTO(struct rq *rq),
+	TP_ARGS(rq));
+
+DECLARE_TRACE(pelt_dl_tp,
+	TP_PROTO(struct rq *rq),
+	TP_ARGS(rq));
+
+DECLARE_TRACE(pelt_thermal_tp,
+	TP_PROTO(struct rq *rq),
+	TP_ARGS(rq));
+
+DECLARE_TRACE(pelt_irq_tp,
+	TP_PROTO(struct rq *rq),
+	TP_ARGS(rq));
+
+DECLARE_TRACE(pelt_se_tp,
+	TP_PROTO(struct sched_entity *se),
+	TP_ARGS(se));
+
+DECLARE_TRACE(sched_cpu_capacity_tp,
+	TP_PROTO(struct rq *rq),
+	TP_ARGS(rq));
+
+DECLARE_TRACE(sched_overutilized_tp,
+	TP_PROTO(struct root_domain *rd, bool overutilized),
+	TP_ARGS(rd, overutilized));
+
+DECLARE_TRACE(sched_util_est_cfs_tp,
+	TP_PROTO(struct cfs_rq *cfs_rq),
+	TP_ARGS(cfs_rq));
+
+DECLARE_TRACE(sched_util_est_se_tp,
+	TP_PROTO(struct sched_entity *se),
+	TP_ARGS(se));
+
+DECLARE_TRACE(sched_update_nr_running_tp,
+	TP_PROTO(struct rq *rq, int change),
+	TP_ARGS(rq, change));
+
 #endif /* _TRACE_SCHED_H */
 
 /* This part must be outside protection */

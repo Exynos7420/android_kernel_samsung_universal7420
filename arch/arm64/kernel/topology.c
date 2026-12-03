@@ -49,144 +49,6 @@
  * the efficiency table and clock-frequency below; else SCHED_CAPACITY_SCALE.
  */
 
-static int __init get_cpu_for_node(struct device_node *node)
-{
-	struct device_node *cpu_node;
-	int cpu;
-
-	cpu_node = of_parse_phandle(node, "cpu", 0);
-	if (!cpu_node)
-		return -1;
-
-	for_each_possible_cpu(cpu) {
-		if (of_get_cpu_node(cpu, NULL) == cpu_node) {
-			of_node_put(cpu_node);
-			return cpu;
-		}
-	}
-
-	pr_crit("Unable to find CPU node for %s\n", cpu_node->full_name);
-
-	of_node_put(cpu_node);
-	return -1;
-}
-
-static int __init parse_core(struct device_node *core, int cluster_id,
-			     int core_id)
-{
-	char name[10];
-	bool leaf = true;
-	int i = 0;
-	int cpu;
-	struct device_node *t;
-
-	do {
-		snprintf(name, sizeof(name), "thread%d", i);
-		t = of_get_child_by_name(core, name);
-		if (t) {
-			leaf = false;
-			cpu = get_cpu_for_node(t);
-			if (cpu >= 0) {
-				cpu_topology[cpu].cluster_id = cluster_id;
-				cpu_topology[cpu].core_id = core_id;
-				cpu_topology[cpu].thread_id = i;
-			} else {
-				pr_err("%s: Can't get CPU for thread\n",
-				       t->full_name);
-				of_node_put(t);
-				return -EINVAL;
-			}
-			of_node_put(t);
-		}
-		i++;
-	} while (t);
-
-	cpu = get_cpu_for_node(core);
-	if (cpu >= 0) {
-		if (!leaf) {
-			pr_err("%s: Core has both threads and CPU\n",
-			       core->full_name);
-			return -EINVAL;
-		}
-
-		cpu_topology[cpu].cluster_id = cluster_id;
-		cpu_topology[cpu].core_id = core_id;
-	} else if (leaf) {
-		pr_err("%s: Can't get CPU for leaf core\n", core->full_name);
-		return -EINVAL;
-	}
-
-	return 0;
-}
-
-static int __init parse_cluster(struct device_node *cluster, int depth)
-{
-	char name[10];
-	bool leaf = true;
-	bool has_cores = false;
-	struct device_node *c;
-	static int cluster_id __initdata;
-	int core_id = 0;
-	int i, ret;
-
-	/*
-	 * First check for child clusters; we currently ignore any
-	 * information about the nesting of clusters and present the
-	 * scheduler with a flat list of them.
-	 */
-	i = 0;
-	do {
-		snprintf(name, sizeof(name), "cluster%d", i);
-		c = of_get_child_by_name(cluster, name);
-		if (c) {
-			leaf = false;
-			ret = parse_cluster(c, depth + 1);
-			of_node_put(c);
-			if (ret != 0)
-				return ret;
-		}
-		i++;
-	} while (c);
-
-	/* Now check for cores */
-	i = 0;
-	do {
-		snprintf(name, sizeof(name), "core%d", i);
-		c = of_get_child_by_name(cluster, name);
-		if (c) {
-			has_cores = true;
-
-			if (depth == 0) {
-				pr_err("%s: cpu-map children should be clusters\n",
-				       c->full_name);
-				of_node_put(c);
-				return -EINVAL;
-			}
-
-			if (leaf) {
-				ret = parse_core(c, cluster_id, core_id++);
-			} else {
-				pr_err("%s: Non-leaf cluster with core %s\n",
-				       cluster->full_name, name);
-				ret = -EINVAL;
-			}
-
-			of_node_put(c);
-			if (ret != 0)
-				return ret;
-		}
-		i++;
-	} while (c);
-
-	if (leaf && !has_cores)
-		pr_warn("%s: empty cluster\n", cluster->full_name);
-
-	if (leaf)
-		cluster_id++;
-
-	return 0;
-}
-
 struct cpu_efficiency {
 	const char *compatible;
 	unsigned long efficiency;
@@ -224,45 +86,6 @@ static bool cap_from_dt = true;
  * 'average' CPU is of middle capacity. Also see the comments near
  * table_efficiency[] and update_cpu_capacity().
  */
-static int __init parse_dt_topology(void)
-{
-	struct device_node *cn, *map;
-	int ret = 0;
-	int cpu;
-
-	cn = of_find_node_by_path("/cpus");
-	if (!cn) {
-		pr_err("No CPU information found in DT\n");
-		return 0;
-	}
-
-	/*
-	 * When topology is provided cpu-map is essentially a root
-	 * cluster with restricted subnodes.
-	 */
-	map = of_get_child_by_name(cn, "cpu-map");
-	if (!map)
-		goto out;
-
-	ret = parse_cluster(map, 0);
-	if (ret != 0)
-		goto out_map;
-
-	/*
-	 * Check that all cores are in the topology; the SMP code will
-	 * only mark cores described in the DT as possible.
-	 */
-	for_each_possible_cpu(cpu)
-		if (cpu_topology[cpu].cluster_id == -1)
-			ret = -EINVAL;
-
-out_map:
-	of_node_put(map);
-out:
-	of_node_put(cn);
-	return ret;
-}
-
 static void __init parse_dt_cpu_power(void)
 {
 	const struct cpu_efficiency *cpu_eff;
@@ -362,45 +185,8 @@ static void update_cpu_capacity(unsigned int cpu)
 	topology_set_cpu_scale(cpu, cpu_capacity(cpu) / middle_capacity);
 
 	pr_info("CPU%u: update cpu_capacity %lu\n",
-		cpu, topology_get_cpu_scale(NULL, cpu));
+		cpu, topology_get_cpu_scale(cpu));
 }
-
-/*
- * cpu topology table
- */
-struct cpu_topology cpu_topology[NR_CPUS];
-EXPORT_SYMBOL_GPL(cpu_topology);
-
-const struct cpumask *cpu_coregroup_mask(int cpu)
-{
-	return &cpu_topology[cpu].core_sibling;
-}
-
-static void update_siblings_masks(unsigned int cpuid)
-{
-	struct cpu_topology *cpu_topo, *cpuid_topo = &cpu_topology[cpuid];
-	int cpu;
-
-	/* update core and thread sibling masks */
-	for_each_possible_cpu(cpu) {
-		cpu_topo = &cpu_topology[cpu];
-
-		if (cpuid_topo->cluster_id != cpu_topo->cluster_id)
-			continue;
-
-		cpumask_set_cpu(cpuid, &cpu_topo->core_sibling);
-		if (cpu != cpuid)
-			cpumask_set_cpu(cpu, &cpuid_topo->core_sibling);
-
-		if (cpuid_topo->core_id != cpu_topo->core_id)
-			continue;
-
-		cpumask_set_cpu(cpuid, &cpu_topo->thread_sibling);
-		if (cpu != cpuid)
-			cpumask_set_cpu(cpu, &cpuid_topo->thread_sibling);
-	}
-}
-
 
 /*
  * Retrieve logical cpu index corresponding to a given MPIDR[23:0]
@@ -555,12 +341,12 @@ void store_cpu_topology(unsigned int cpuid)
 			/* core performance interdependency */
 			cpu_topo->thread_id = MPIDR_AFFINITY_LEVEL(mpidr, 0);
 			cpu_topo->core_id = MPIDR_AFFINITY_LEVEL(mpidr, 1);
-			cpu_topo->cluster_id = MPIDR_AFFINITY_LEVEL(mpidr, 2);
+			cpu_topo->package_id = MPIDR_AFFINITY_LEVEL(mpidr, 2);
 		} else {
 			/* largely independent cores */
 			cpu_topo->thread_id = -1;
 			cpu_topo->core_id = MPIDR_AFFINITY_LEVEL(mpidr, 0);
-			cpu_topo->cluster_id = MPIDR_AFFINITY_LEVEL(mpidr, 1);
+			cpu_topo->package_id = MPIDR_AFFINITY_LEVEL(mpidr, 1);
 		}
 	} else {
 		/*
@@ -570,7 +356,7 @@ void store_cpu_topology(unsigned int cpuid)
 		 */
 		cpu_topo->thread_id = -1;
 		cpu_topo->core_id = 0;
-		cpu_topo->cluster_id = -1;
+		cpu_topo->package_id = -1;
 	}
 
 	update_siblings_masks(cpuid);
@@ -579,25 +365,7 @@ void store_cpu_topology(unsigned int cpuid)
 	pr_info("CPU%u: thread %d, cpu %d, cluster %d, mpidr %x\n",
 		cpuid, cpu_topology[cpuid].thread_id,
 		cpu_topology[cpuid].core_id,
-		cpu_topology[cpuid].cluster_id, mpidr);
-}
-
-static void __init reset_cpu_topology(void)
-{
-	unsigned int cpu;
-
-	for_each_possible_cpu(cpu) {
-		struct cpu_topology *cpu_topo = &cpu_topology[cpu];
-
-		cpu_topo->thread_id = -1;
-		cpu_topo->core_id = -1;
-		cpu_topo->cluster_id = -1;
-
-		cpumask_clear(&cpu_topo->core_sibling);
-		cpumask_set_cpu(cpu, &cpu_topo->core_sibling);
-		cpumask_clear(&cpu_topo->thread_sibling);
-		cpumask_set_cpu(cpu, &cpu_topo->thread_sibling);
-	}
+		cpu_topology[cpuid].package_id, mpidr);
 }
 
 static void __init reset_cpu_power(void)
@@ -606,115 +374,6 @@ static void __init reset_cpu_power(void)
 
 	for_each_possible_cpu(cpu)
 		topology_set_cpu_scale(cpu, SCHED_CAPACITY_SCALE);
-}
-
-/*
- * EAS energy model for the Exynos 7420, from measurements on a zeroflte (2026-11-30).
- *
- * Frequencies are the OPPs left after the undervolt pass (A53: 300-1500 MHz, A57: 600-2100 MHz).
- * Capacity is capacity_orig scaled by frequency. Power comes from the battery gauge (median of 1 Hz
- * microamp samples, screen off, Doze forced, phone unplugged, idle baseline of the whole phone about
- * 240 mW) with 1 and 4 busy cores at five frequencies per cluster. A regression of
- *   P = idle + n * (a*f*V^2 + b*V^2) + (c*f*V^2 + d*V^2)
- * over the measured points (V = the undervolted per-OPP voltage, f in GHz, residual 25-55 mW) gives the
- * per-core ("core" tables) and shared-cluster ("cluster" tables) power for every OPP. Units are mW.
- * The idle-state powers are small, noisy guesses: the gauge cannot resolve them.
- */
-static struct capacity_state little_core_cap[] = {
-	{ .cap =   77, .power =    9 },
-	{ .cap =  103, .power =   12 },
-	{ .cap =  128, .power =   17 },
-	{ .cap =  154, .power =   22 },
-	{ .cap =  180, .power =   26 },
-	{ .cap =  205, .power =   32 },
-	{ .cap =  231, .power =   38 },
-	{ .cap =  257, .power =   46 },
-	{ .cap =  283, .power =   58 },
-	{ .cap =  308, .power =   67 },
-	{ .cap =  333, .power =   77 },
-	{ .cap =  359, .power =   91 },
-	{ .cap =  385, .power =  107 },
-};
-
-static struct capacity_state little_cluster_cap[] = {
-	{ .cap =   77, .power =   29 },
-	{ .cap =  103, .power =   30 },
-	{ .cap =  128, .power =   33 },
-	{ .cap =  154, .power =   35 },
-	{ .cap =  180, .power =   37 },
-	{ .cap =  205, .power =   39 },
-	{ .cap =  231, .power =   42 },
-	{ .cap =  257, .power =   45 },
-	{ .cap =  283, .power =   52 },
-	{ .cap =  308, .power =   55 },
-	{ .cap =  333, .power =   59 },
-	{ .cap =  359, .power =   64 },
-	{ .cap =  385, .power =   70 },
-};
-
-static struct capacity_state big_core_cap[] = {
-	{ .cap =  293, .power =   75 },
-	{ .cap =  390, .power =  108 },
-	{ .cap =  439, .power =  124 },
-	{ .cap =  488, .power =  146 },
-	{ .cap =  536, .power =  167 },
-	{ .cap =  585, .power =  196 },
-	{ .cap =  634, .power =  224 },
-	{ .cap =  731, .power =  287 },
-	{ .cap =  780, .power =  332 },
-	{ .cap =  831, .power =  383 },
-	{ .cap =  878, .power =  436 },
-	{ .cap =  925, .power =  501 },
-	{ .cap =  975, .power =  544 },
-	{ .cap = 1024, .power =  604 },
-};
-
-static struct capacity_state big_cluster_cap[] = {
-	{ .cap =  293, .power =   49 },
-	{ .cap =  390, .power =   71 },
-	{ .cap =  439, .power =   82 },
-	{ .cap =  488, .power =   97 },
-	{ .cap =  536, .power =  110 },
-	{ .cap =  585, .power =  130 },
-	{ .cap =  634, .power =  148 },
-	{ .cap =  731, .power =  190 },
-	{ .cap =  780, .power =  220 },
-	{ .cap =  831, .power =  253 },
-	{ .cap =  878, .power =  288 },
-	{ .cap =  925, .power =  332 },
-	{ .cap =  975, .power =  360 },
-	{ .cap = 1024, .power =  400 },
-};
-
-static struct idle_state little_core_idle[]    = { { .power =   3 } };
-static struct idle_state little_cluster_idle[] = { { .power =  5 } };
-static struct idle_state big_core_idle[]       = { { .power =  12 } };
-static struct idle_state big_cluster_idle[]    = { { .power =  18 } };
-
-#define SGE(n, caps, idles) \
-static const struct sched_group_energy n = { \
-	.nr_idle_states = ARRAY_SIZE(idles), .idle_states = idles, \
-	.nr_cap_states = ARRAY_SIZE(caps),  .cap_states = caps, \
-}
-SGE(little_core_sge,    little_core_cap,    little_core_idle);
-SGE(little_cluster_sge, little_cluster_cap, little_cluster_idle);
-SGE(big_core_sge,       big_core_cap,       big_core_idle);
-SGE(big_cluster_sge,    big_cluster_cap,    big_cluster_idle);
-
-/* A cpu with capacity_orig below the maximum is a LITTLE core */
-static inline bool eas_cpu_is_little(int cpu)
-{
-	return arch_scale_cpu_capacity(NULL, cpu) < SCHED_CAPACITY_SCALE;
-}
-
-const struct sched_group_energy * const arch_core_energy(int cpu)
-{
-	return eas_cpu_is_little(cpu) ? &little_core_sge : &big_core_sge;
-}
-
-const struct sched_group_energy * const arch_cluster_energy(int cpu)
-{
-	return eas_cpu_is_little(cpu) ? &little_cluster_sge : &big_cluster_sge;
 }
 
 static void __init parse_dt_sched_capacity(void)
@@ -750,20 +409,17 @@ static void __init parse_dt_sched_capacity(void)
 out:
 	for_each_possible_cpu(cpu)
 		pr_info("CPU%d: capacity_orig %lu\n", cpu,
-			arch_scale_cpu_capacity(NULL, cpu));
+			arch_scale_cpu_capacity(cpu));
 }
 
-void __init init_cpu_topology(void)
+/*
+ * arm64 CPU capacity and big/LITTLE masks. The cpu-map/topology part of the
+ * old arm64 init_cpu_topology() moved to drivers/base/arch_topology.c; this
+ * runs right after it (smp_prepare_cpus()), before the boot CPU's
+ * store_cpu_topology().
+ */
+void __init init_cpu_capacity(void)
 {
-	reset_cpu_topology();
-
-	/*
-	 * Discard anything that was parsed if we hit an error so we
-	 * don't use partial information.
-	 */
-	if (parse_dt_topology())
-		reset_cpu_topology();
-
 	reset_cpu_power();
 	parse_dt_cpu_power();
 	parse_dt_sched_capacity();

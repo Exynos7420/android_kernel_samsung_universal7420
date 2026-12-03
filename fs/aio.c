@@ -180,12 +180,12 @@ static int aio_setup_ring(struct kioctx *ctx)
 
 	ctx->mmap_size = nr_pages * PAGE_SIZE;
 	pr_debug("attempting mmap of %lu bytes\n", ctx->mmap_size);
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 	ctx->mmap_base = do_mmap_pgoff(NULL, 0, ctx->mmap_size,
 				       PROT_READ|PROT_WRITE,
 				       MAP_ANONYMOUS|MAP_PRIVATE, 0, &populate);
 	if (IS_ERR((void *)ctx->mmap_base)) {
-		up_write(&mm->mmap_sem);
+		mmap_write_unlock(mm);
 		ctx->mmap_size = 0;
 		aio_free_ring(ctx);
 		return -EAGAIN;
@@ -194,7 +194,7 @@ static int aio_setup_ring(struct kioctx *ctx)
 	pr_debug("mmap address: 0x%08lx\n", ctx->mmap_base);
 	ctx->nr_pages = get_user_pages(current, mm, ctx->mmap_base, nr_pages,
 				       1, 0, ctx->ring_pages, NULL);
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 
 	if (unlikely(ctx->nr_pages != nr_pages)) {
 		aio_free_ring(ctx);

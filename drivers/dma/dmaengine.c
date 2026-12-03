@@ -63,6 +63,7 @@
 #include <linux/idr.h>
 #include <linux/slab.h>
 #include <linux/acpi.h>
+#include <linux/numa.h>
 #include <linux/acpi_dma.h>
 #include <linux/of_dma.h>
 

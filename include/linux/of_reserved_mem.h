@@ -36,7 +36,7 @@ void fdt_reserved_mem_save_node(unsigned long node, const char *uname,
 
 #define RESERVEDMEM_OF_DECLARE(name, compat, init)			\
 	static const struct of_device_id __reservedmem_of_table_##name	\
-		__used __section(__reservedmem_of_table)		\
+		__used __section("__reservedmem_of_table")		\
 		 = { .compatible = compat,				\
 		     .data = (init == (reservedmem_of_init_fn)NULL) ?	\
 				init : init }

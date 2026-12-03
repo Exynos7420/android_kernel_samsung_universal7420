@@ -48,6 +48,7 @@
 #include <linux/hardirq.h>
 #include <linux/delay.h>
 #include <linux/module.h>
+#include <linux/sched/isolation.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/rcu.h>

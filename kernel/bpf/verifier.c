@@ -2257,7 +2257,7 @@ static void reg_set_min_max_inv(struct bpf_reg_state *true_reg,
 		break;
 	case BPF_JGE:
 		value_from_signed = false;
-		/* fallthrough */
+		fallthrough;
 	case BPF_JSGE:
 		if (true_reg->value_from_signed != value_from_signed)
 			reset_reg_range_values(true_reg, 0);

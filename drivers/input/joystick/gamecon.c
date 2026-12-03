@@ -500,7 +500,7 @@ static void gc_multi_process_packet(struct gc *gc)
 		switch (pad->type) {
 		case GC_MULTI2:
 			input_report_key(dev, BTN_THUMB, s & data[5]);
-			/* fall through */
+	
 
 		case GC_MULTI:
 			input_report_abs(dev, ABS_X,

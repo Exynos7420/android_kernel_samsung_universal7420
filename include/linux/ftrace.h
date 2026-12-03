@@ -50,7 +50,7 @@ struct ftrace_hash;
 extern int ftrace_enabled;
 extern int
 ftrace_enable_sysctl(struct ctl_table *table, int write,
-		     void __user *buffer, size_t *lenp,
+		     void *buffer, size_t *lenp,
 		     loff_t *ppos);
 
 struct ftrace_ops;
@@ -241,7 +241,7 @@ static inline void ftrace_start(void) { }
 extern int stack_tracer_enabled;
 int
 stack_trace_sysctl(struct ctl_table *table, int write,
-		   void __user *buffer, size_t *lenp,
+		   void *buffer, size_t *lenp,
 		   loff_t *ppos);
 #endif
 

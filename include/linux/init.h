@@ -42,11 +42,11 @@
 
 /* These are for everybody (although not all archs will actually
    discard it in modules) */
-#define __init		__section(.init.text) __cold notrace __latent_entropy
-#define __initdata	__section(.init.data)
+#define __init		__section(".init.text") __cold notrace __latent_entropy
+#define __initdata	__section(".init.data")
 #define __initconst	__constsection(.init.rodata)
-#define __exitdata	__section(.exit.data)
-#define __exit_call	__used __section(.exitcall.exit)
+#define __exitdata	__section(".exit.data")
+#define __exit_call	__used __section(".exitcall.exit")
 
 /*
  * Some architecture have tool chains which do not handle rodata attributes
@@ -56,7 +56,7 @@
 #ifdef CONFIG_BROKEN_RODATA
 #define __constsection(x)
 #else
-#define __constsection(x) __section(x)
+#define __constsection(x) __section(#x)
 #endif
 
 /*
@@ -76,8 +76,8 @@
  *
  * The markers follow same syntax rules as __init / __initdata.
  */
-#define __ref            __section(.ref.text) noinline
-#define __refdata        __section(.ref.data)
+#define __ref            __section(".ref.text") noinline
+#define __refdata        __section(".ref.data")
 #define __refconst       __constsection(.ref.rodata)
 
 /* compatibility defines */
@@ -92,31 +92,31 @@
 #define __exitused  __used
 #endif
 
-#define __exit          __section(.exit.text) __exitused __cold notrace
+#define __exit          __section(".exit.text") __exitused __cold notrace
 
 /* Used for HOTPLUG */
-#define __devinit        __section(.devinit.text) __cold notrace
-#define __devinitdata    __section(.devinit.data)
-#define __devinitconst   __section(.devinit.rodata)
-#define __devexit        __section(.devexit.text) __exitused __cold notrace
-#define __devexitdata    __section(.devexit.data)
-#define __devexitconst   __section(.devexit.rodata)
+#define __devinit        __section(".devinit.text") __cold notrace
+#define __devinitdata    __section(".devinit.data")
+#define __devinitconst   __section(".devinit.rodata")
+#define __devexit        __section(".devexit.text") __exitused __cold notrace
+#define __devexitdata    __section(".devexit.data")
+#define __devexitconst   __section(".devexit.rodata")
 
 /* Used for HOTPLUG_CPU */
-#define __cpuinit        __section(.cpuinit.text) __cold notrace
-#define __cpuinitdata    __section(.cpuinit.data)
+#define __cpuinit        __section(".cpuinit.text") __cold notrace
+#define __cpuinitdata    __section(".cpuinit.data")
 #define __cpuinitconst   __constsection(.cpuinit.rodata)
-#define __cpuexit        __section(.cpuexit.text) __exitused __cold notrace
-#define __cpuexitdata    __section(.cpuexit.data)
+#define __cpuexit        __section(".cpuexit.text") __exitused __cold notrace
+#define __cpuexitdata    __section(".cpuexit.data")
 #define __cpuexitconst   __constsection(.cpuexit.rodata)
 
 /* Used for MEMORY_HOTPLUG */
-#define __meminit        __section(.meminit.text) __cold notrace \
+#define __meminit        __section(".meminit.text") __cold notrace \
 						  __latent_entropy
-#define __meminitdata    __section(.meminit.data)
+#define __meminitdata    __section(".meminit.data")
 #define __meminitconst   __constsection(.meminit.rodata)
-#define __memexit        __section(.memexit.text) __exitused __cold notrace
-#define __memexitdata    __section(.memexit.data)
+#define __memexit        __section(".memexit.text") __exitused __cold notrace
+#define __memexitdata    __section(".memexit.data")
 #define __memexitconst   __constsection(.memexit.rodata)
 
 /* For assembly routines */
@@ -250,11 +250,11 @@ extern bool initcall_debug;
 
 #define console_initcall(fn) \
 	static initcall_t __initcall_##fn \
-	__used __section(.con_initcall.init) = fn
+	__used __section(".con_initcall.init") = fn
 
 #define security_initcall(fn) \
 	static initcall_t __initcall_##fn \
-	__used __section(.security_initcall.init) = fn
+	__used __section(".security_initcall.init") = fn
 
 #ifdef CONFIG_DEFERRED_INITCALLS
 #define deferred_initcall(fn, id) \
@@ -278,7 +278,7 @@ struct obs_kernel_param {
 	static const char __setup_str_##unique_id[] __initconst	\
 		__aligned(1) = str; \
 	static struct obs_kernel_param __setup_##unique_id	\
-		__used __section(.init.setup)			\
+		__used __section(".init.setup")			\
 		__attribute__((aligned((sizeof(long)))))	\
 		= { __setup_str_##unique_id, fn, early }
 
@@ -356,7 +356,7 @@ void __init parse_early_options(char *cmdline);
 #endif
 
 /* Data marked not to be saved by software suspend */
-#define __nosavedata __section(.data..nosave)
+#define __nosavedata __section(".data..nosave")
 
 /* This means "can be init if no module support, otherwise module load
    may call it." */

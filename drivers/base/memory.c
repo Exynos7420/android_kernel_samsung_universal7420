@@ -127,7 +127,7 @@ static ssize_t show_mem_start_phys_index(struct device *dev,
 	unsigned long phys_index;
 
 	phys_index = mem->start_section_nr / sections_per_block;
-	return sprintf(buf, "%08lx\n", phys_index);
+	return sysfs_emit(buf, "%08lx\n", phys_index);
 }
 
 static ssize_t show_mem_end_phys_index(struct device *dev,
@@ -138,7 +138,7 @@ static ssize_t show_mem_end_phys_index(struct device *dev,
 	unsigned long phys_index;
 
 	phys_index = mem->end_section_nr / sections_per_block;
-	return sprintf(buf, "%08lx\n", phys_index);
+	return sysfs_emit(buf, "%08lx\n", phys_index);
 }
 
 /*
@@ -178,13 +178,13 @@ static ssize_t show_mem_state(struct device *dev,
 	 */
 	switch (mem->state) {
 		case MEM_ONLINE:
-			len = sprintf(buf, "online\n");
+			len = sysfs_emit(buf, "online\n");
 			break;
 		case MEM_OFFLINE:
-			len = sprintf(buf, "offline\n");
+			len = sysfs_emit(buf, "offline\n");
 			break;
 		case MEM_GOING_OFFLINE:
-			len = sprintf(buf, "going-offline\n");
+			len = sysfs_emit(buf, "going-offline\n");
 			break;
 		default:
 			len = sprintf(buf, "ERROR-UNKNOWN-%ld\n",
@@ -365,7 +365,7 @@ static ssize_t show_phys_device(struct device *dev,
 {
 	struct memory_block *mem =
 		container_of(dev, struct memory_block, dev);
-	return sprintf(buf, "%d\n", mem->phys_device);
+	return sysfs_emit(buf, "%d\n", mem->phys_device);
 }
 
 static DEVICE_ATTR(phys_index, 0444, show_mem_start_phys_index, NULL);

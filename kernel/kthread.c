@@ -20,6 +20,7 @@
 #include <linux/freezer.h>
 #include <linux/ptrace.h>
 #include <linux/uaccess.h>
+#include <linux/numa.h>
 #include <linux/cgroup.h>
 #include <trace/events/sched.h>
 
@@ -70,6 +71,20 @@ static struct kthread *to_live_kthread(struct task_struct *k)
 	if (likely(vfork))
 		return __to_kthread(vfork);
 	return NULL;
+}
+
+/*
+ * Variant of to_kthread() that doesn't assume @p is a kthread.
+ *
+ * PF_KTHREAD on its own is not enough: kernel_thread() children (umh)
+ * keep it until they exec(). 3.10: struct kthread is on the kthread's
+ * stack and reached through ->vfork_done, so also require a live one.
+ */
+static inline struct kthread *to_kthread_checked(struct task_struct *p)
+{
+	if (!(p->flags & PF_KTHREAD))
+		return NULL;
+	return to_live_kthread(p);
 }
 
 /**
@@ -150,10 +165,11 @@ void *kthread_data(struct task_struct *task)
  */
 void *probe_kthread_data(struct task_struct *task)
 {
-	struct kthread *kthread = to_kthread(task);
+	struct kthread *kthread = to_kthread_checked(task);
 	void *data = NULL;
 
-	probe_kernel_read(&data, &kthread->data, sizeof(data));
+	if (kthread)
+		probe_kernel_read(&data, &kthread->data, sizeof(data));
 	return data;
 }
 
@@ -367,11 +383,39 @@ struct task_struct *kthread_create_on_cpu(int (*threadfn)(void *data),
 				   cpu);
 	if (IS_ERR(p))
 		return p;
-	set_bit(KTHREAD_IS_PER_CPU, &to_kthread(p)->flags);
 	to_kthread(p)->cpu = cpu;
 	/* Park the thread to get it out of TASK_UNINTERRUPTIBLE state */
 	kthread_park(p);
 	return p;
+}
+
+void kthread_set_per_cpu(struct task_struct *k, int cpu)
+{
+	struct kthread *kthread = to_live_kthread(k);
+	if (!kthread)
+		return;
+
+	if (cpu < 0) {
+		clear_bit(KTHREAD_IS_PER_CPU, &kthread->flags);
+		return;
+	}
+
+	kthread->cpu = cpu;
+	set_bit(KTHREAD_IS_PER_CPU, &kthread->flags);
+}
+
+/*
+ * 3.10: struct kthread lives on the kthread's stack and is reached through
+ * ->vfork_done, which is NULL before kthread() runs and after the thread
+ * exited (mm_release()); to_live_kthread() handles both.
+ */
+bool kthread_is_per_cpu(struct task_struct *p)
+{
+	struct kthread *kthread = to_kthread_checked(p);
+	if (!kthread)
+		return false;
+
+	return test_bit(KTHREAD_IS_PER_CPU, &kthread->flags);
 }
 
 static void __kthread_unpark(struct task_struct *k, struct kthread *kthread)

@@ -18,23 +18,38 @@
 extern void cpu_idle(void);
 
 typedef void (*smp_call_func_t)(void *info);
+
+enum {
+	CSD_FLAG_LOCK		= 0x01,
+
+	CSD_TYPE_ASYNC		= 0x00,
+	CSD_TYPE_SYNC		= 0x10,
+	CSD_TYPE_TTWU		= 0x30,
+	CSD_FLAG_TYPE_MASK	= 0xF0,
+};
+
 struct __call_single_data {
-	union {
-		struct list_head list;
-		struct llist_node llist;
-	};
+	struct llist_node llist;
+	unsigned int flags;
 	smp_call_func_t func;
 	void *info;
-	u16 flags;
+	/* 3.10 block layer only: blk-softirq completion lists, elevator fifo time */
+	struct list_head list;
 };
 
 /*
  * Use __aligned() to avoid to use 2 cache lines for 1 csd.
- * The 3.10 csd has a list_head (40 bytes on 64-bit, 20 on 32-bit), which is not a
- * power of 2: align to the next power of 2 (64 resp. 32) instead of the size.
+ * The 3.10 csd also has a list_head for the block layer (48 bytes on 64-bit, 24 on
+ * 32-bit), which is not a power of 2: align to the next power of 2 (64 resp. 32) instead of the size.
  */
 typedef struct __call_single_data call_single_data_t
 	__aligned(sizeof(struct __call_single_data) > 32 ? 64 : 32);
+
+/*
+ * Enqueue a llist_node on the call_single_queue; be very careful, read
+ * flush_smp_call_function_queue() in detail.
+ */
+extern void __smp_call_single_queue(int cpu, struct llist_node *node);
 
 /* total number of cpus in this system (may exceed NR_CPUS) */
 extern unsigned int total_cpus;
@@ -88,7 +103,7 @@ int smp_call_function(smp_call_func_t func, void *info, int wait);
 void smp_call_function_many(const struct cpumask *mask,
 			    smp_call_func_t func, void *info, bool wait);
 
-int smp_call_function_single_async(int cpuid, call_single_data_t *data);
+int smp_call_function_single_async(int cpu, call_single_data_t *csd);
 
 int smp_call_function_any(const struct cpumask *mask,
 			  smp_call_func_t func, void *info, int wait);
@@ -98,10 +113,14 @@ void kick_all_cpus_sync(void);
 /*
  * Generic and arch helpers
  */
+#ifdef CONFIG_USE_GENERIC_SMP_HELPERS
 void __init call_function_init(void);
 void generic_smp_call_function_single_interrupt(void);
 #define generic_smp_call_function_interrupt \
 	generic_smp_call_function_single_interrupt
+#else
+static inline void call_function_init(void) { }
+#endif
 
 /*
  * Call a function on all processors

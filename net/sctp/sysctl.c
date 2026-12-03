@@ -64,10 +64,10 @@ extern int sysctl_sctp_wmem[3];
 
 static int proc_sctp_do_hmac_alg(ctl_table *ctl,
 				int write,
-				void __user *buffer, size_t *lenp,
+				void *buffer, size_t *lenp,
 				loff_t *ppos);
 static int proc_sctp_do_auth(struct ctl_table *ctl, int write,
-			     void __user *buffer, size_t *lenp,
+			     void *buffer, size_t *lenp,
 			     loff_t *ppos);
 
 static ctl_table sctp_table[] = {
@@ -305,7 +305,7 @@ static ctl_table sctp_net_table[] = {
 
 static int proc_sctp_do_hmac_alg(ctl_table *ctl,
 				int write,
-				void __user *buffer, size_t *lenp,
+				void *buffer, size_t *lenp,
 				loff_t *ppos)
 {
 	struct net *net = current->nsproxy->net_ns;
@@ -352,7 +352,7 @@ static int proc_sctp_do_hmac_alg(ctl_table *ctl,
 }
 
 static int proc_sctp_do_auth(struct ctl_table *ctl, int write,
-			     void __user *buffer, size_t *lenp,
+			     void *buffer, size_t *lenp,
 			     loff_t *ppos)
 {
 	struct net *net = current->nsproxy->net_ns;

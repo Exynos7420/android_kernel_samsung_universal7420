@@ -2025,7 +2025,7 @@ static int process_ctrl_td(struct xhci_hcd *xhci, struct xhci_td *td,
 		xhci_dbg(xhci, "TRB error code %u, "
 				"halted endpoint index = %u\n",
 				trb_comp_code, ep_index);
-		/* else fall through */
+		fallthrough;
 	case COMP_STALL:
 		/* Did we transfer part of the data (middle) phase? */
 		if (event_trb != ep_ring->dequeue &&

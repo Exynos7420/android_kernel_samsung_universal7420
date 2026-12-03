@@ -1716,7 +1716,7 @@ struct cpufreq_governor cpufreq_gov_interactive = {
 	.start = cpufreq_interactive_gov_start,
 	.stop = cpufreq_interactive_gov_stop,
 	.limits = cpufreq_interactive_gov_limits,
-	.dynamic_switching = true,
+	.flags = CPUFREQ_GOV_DYNAMIC_SWITCHING,
 	.owner = THIS_MODULE,
 };
 
@@ -1986,7 +1986,7 @@ static void mode_auto_change_minlock(struct work_struct *work)
 #endif
 
 #ifdef CONFIG_CPU_FREQ_DEFAULT_GOV_INTERACTIVE
-fs_initcall(cpufreq_interactive_init);
+core_initcall(cpufreq_interactive_init);
 #else
 module_init(cpufreq_interactive_init);
 #endif

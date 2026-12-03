@@ -1580,7 +1580,7 @@ int vt_do_diacrit(unsigned int cmd, void __user *up, int perm)
 		struct kbdiacrsuc __user *a = up;
 		void *buf;
 
-		buf = kmalloc(MAX_DIACR * sizeof(struct kbdiacruc),
+		buf = kmalloc_array(MAX_DIACR, sizeof(struct kbdiacruc),
 								GFP_KERNEL);
 		if (buf == NULL)
 			return -ENOMEM;

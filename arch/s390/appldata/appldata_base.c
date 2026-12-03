@@ -49,9 +49,9 @@ static struct platform_device *appldata_pdev;
  */
 static const char appldata_proc_name[APPLDATA_PROC_NAME_LENGTH] = "appldata";
 static int appldata_timer_handler(ctl_table *ctl, int write,
-				  void __user *buffer, size_t *lenp, loff_t *ppos);
+				  void *buffer, size_t *lenp, loff_t *ppos);
 static int appldata_interval_handler(ctl_table *ctl, int write,
-					 void __user *buffer,
+					 void *buffer,
 					 size_t *lenp, loff_t *ppos);
 
 static struct ctl_table_header *appldata_sysctl_header;
@@ -202,7 +202,7 @@ static void __appldata_vtimer_setup(int cmd)
  */
 static int
 appldata_timer_handler(ctl_table *ctl, int write,
-			   void __user *buffer, size_t *lenp, loff_t *ppos)
+			   void *buffer, size_t *lenp, loff_t *ppos)
 {
 	int len;
 	char buf[2];
@@ -217,12 +217,12 @@ appldata_timer_handler(ctl_table *ctl, int write,
 		len = strnlen(buf, ARRAY_SIZE(buf));
 		if (len > *lenp)
 			len = *lenp;
-		if (copy_to_user(buffer, buf, len))
+		if ((memcpy(buffer, buf, len), 0))
 			return -EFAULT;
 		goto out;
 	}
 	len = *lenp;
-	if (copy_from_user(buf, buffer, len > sizeof(buf) ? sizeof(buf) : len))
+	if ((memcpy(buf, buffer, len > sizeof(buf) ? sizeof(buf) : len), 0))
 		return -EFAULT;
 	spin_lock(&appldata_timer_lock);
 	if (buf[0] == '1')
@@ -244,7 +244,7 @@ out:
  */
 static int
 appldata_interval_handler(ctl_table *ctl, int write,
-			   void __user *buffer, size_t *lenp, loff_t *ppos)
+			   void *buffer, size_t *lenp, loff_t *ppos)
 {
 	int len, interval;
 	char buf[16];
@@ -257,12 +257,12 @@ appldata_interval_handler(ctl_table *ctl, int write,
 		len = sprintf(buf, "%i\n", appldata_interval);
 		if (len > *lenp)
 			len = *lenp;
-		if (copy_to_user(buffer, buf, len))
+		if ((memcpy(buffer, buf, len), 0))
 			return -EFAULT;
 		goto out;
 	}
 	len = *lenp;
-	if (copy_from_user(buf, buffer, len > sizeof(buf) ? sizeof(buf) : len))
+	if ((memcpy(buf, buffer, len > sizeof(buf) ? sizeof(buf) : len), 0))
 		return -EFAULT;
 	interval = 0;
 	sscanf(buf, "%i", &interval);
@@ -287,7 +287,7 @@ out:
  */
 static int
 appldata_generic_handler(ctl_table *ctl, int write,
-			   void __user *buffer, size_t *lenp, loff_t *ppos)
+			   void *buffer, size_t *lenp, loff_t *ppos)
 {
 	struct appldata_ops *ops = NULL, *tmp_ops;
 	int rc, len, found;
@@ -323,15 +323,15 @@ appldata_generic_handler(ctl_table *ctl, int write,
 		len = strnlen(buf, ARRAY_SIZE(buf));
 		if (len > *lenp)
 			len = *lenp;
-		if (copy_to_user(buffer, buf, len)) {
+		if ((memcpy(buffer, buf, len), 0)) {
 			module_put(ops->owner);
 			return -EFAULT;
 		}
 		goto out;
 	}
 	len = *lenp;
-	if (copy_from_user(buf, buffer,
-			   len > sizeof(buf) ? sizeof(buf) : len)) {
+	if ((memcpy(buf, buffer,
+			   len > sizeof(buf) ? sizeof(buf) : len), 0)) {
 		module_put(ops->owner);
 		return -EFAULT;
 	}
@@ -387,7 +387,7 @@ int appldata_register_ops(struct appldata_ops *ops)
 	if (ops->size > APPLDATA_MAX_REC_SIZE)
 		return -EINVAL;
 
-	ops->ctl_table = kzalloc(4 * sizeof(struct ctl_table), GFP_KERNEL);
+	ops->ctl_table = kcalloc(4, sizeof(struct ctl_table), GFP_KERNEL);
 	if (!ops->ctl_table)
 		return -ENOMEM;
 

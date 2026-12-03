@@ -20,6 +20,7 @@
 #include "cthardware.h"
 #include "ctimap.h"
 #include <linux/slab.h>
+#include <linux/overflow.h>
 #include <linux/kernel.h>
 
 #define DAIO_OUT_MAX		SPDIFOO
@@ -400,7 +401,8 @@ static int dao_rsc_init(struct dao *dao,
 	if (err)
 		return err;
 
-	dao->imappers = kzalloc(sizeof(void *)*desc->msr*2, GFP_KERNEL);
+	dao->imappers = kzalloc(array3_size(sizeof(void *), desc->msr, 2),
+				GFP_KERNEL);
 	if (!dao->imappers) {
 		err = -ENOMEM;
 		goto error1;

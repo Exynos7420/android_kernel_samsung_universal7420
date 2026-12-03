@@ -23,7 +23,7 @@
  */
 #define IRQCHIP_DECLARE(name,compstr,fn)				\
 	static const struct of_device_id irqchip_of_match_##name	\
-	__used __section(__irqchip_of_table)				\
+	__used __section("__irqchip_of_table")				\
 	= { .compatible = compstr, .data = fn }
 
 #endif

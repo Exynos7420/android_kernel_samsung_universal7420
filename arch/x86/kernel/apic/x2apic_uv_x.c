@@ -27,6 +27,7 @@
 #include <linux/crash_dump.h>
 
 #include <asm/uv/uv_mmrs.h>
+#include <linux/numa.h>
 #include <asm/uv/uv_hub.h>
 #include <asm/current.h>
 #include <asm/pgtable.h>

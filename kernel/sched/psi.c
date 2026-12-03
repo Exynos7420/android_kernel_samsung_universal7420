@@ -902,6 +902,7 @@ void psi_memstall_tick(struct task_struct *task, int cpu)
  */
 void psi_memstall_enter(unsigned long *flags)
 {
+	struct rq_flags rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled))
@@ -915,14 +916,12 @@ void psi_memstall_enter(unsigned long *flags)
 	 * changes to the task's scheduling state, otherwise we can
 	 * race with CPU migration.
 	 */
-	local_irq_disable();
-	rq = this_rq();
-	raw_spin_lock(&rq->lock);
+	rq = this_rq_lock_irq(&rf);
 
 	current->in_memstall = 1;
 	psi_task_change(current, 0, TSK_MEMSTALL);
 
-	raw_spin_unlock_irq(&rq->lock);
+	rq_unlock_irq(rq, &rf);
 }
 
 /**
@@ -933,6 +932,7 @@ void psi_memstall_enter(unsigned long *flags)
  */
 void psi_memstall_leave(unsigned long *flags)
 {
+	struct rq_flags rf;
 	struct rq *rq;
 
 	if (static_branch_likely(&psi_disabled))
@@ -945,14 +945,12 @@ void psi_memstall_leave(unsigned long *flags)
 	 * changes to the task's scheduling state, otherwise we could
 	 * race with CPU migration.
 	 */
-	local_irq_disable();
-	rq = this_rq();
-	raw_spin_lock(&rq->lock);
+	rq = this_rq_lock_irq(&rf);
 
 	current->in_memstall = 0;
 	psi_task_change(current, TSK_MEMSTALL, 0);
 
-	raw_spin_unlock_irq(&rq->lock);
+	rq_unlock_irq(rq, &rf);
 }
 
 #ifdef CONFIG_CGROUPS

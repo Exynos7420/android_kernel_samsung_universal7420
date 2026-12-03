@@ -28,6 +28,13 @@
 #include <linux/thermal.h>
 #include <linux/cpumask.h>
 
+/* sources of a thermal frequency cap, see cpufreq_cooling_set_thermal_cap() */
+enum thermal_cap_source {
+	THERMAL_CAP_COOLING,	/* cpufreq cooling device (thermal zone trip) */
+	THERMAL_CAP_IPA,	/* Exynos IPA arbiter clamp */
+	NR_THERMAL_CAPS,
+};
+
 #ifdef CONFIG_CPU_THERMAL
 
 #ifndef CONFIG_SOC_EXYNOS7580
@@ -88,6 +95,18 @@ of_cpufreq_cooling_register(struct device_node *np,
 void cpufreq_cooling_unregister(struct thermal_cooling_device *cdev);
 
 unsigned long cpufreq_cooling_get_level(unsigned int cpu, unsigned int freq);
+
+/**
+ * cpufreq_cooling_set_thermal_cap - set a thermal frequency cap of @cpus
+ * @src: which clamp sets it
+ * @cpus: the CPUs of one cpufreq policy
+ * @freq: the capped frequency in kHz (0: no cap)
+ *
+ * Updates the scheduler's thermal pressure of @cpus from the lowest cap.
+ */
+void cpufreq_cooling_set_thermal_cap(enum thermal_cap_source src,
+				     const struct cpumask *cpus,
+				     unsigned int freq);
 #else /* !CONFIG_CPU_THERMAL */
 static inline struct thermal_cooling_device *
 cpufreq_cooling_register(const struct cpumask *clip_cpus)
@@ -109,6 +128,12 @@ static inline
 unsigned long cpufreq_cooling_get_level(unsigned int cpu, unsigned int freq)
 {
 	return THERMAL_CSTATE_INVALID;
+}
+static inline
+void cpufreq_cooling_set_thermal_cap(enum thermal_cap_source src,
+				     const struct cpumask *cpus,
+				     unsigned int freq)
+{
 }
 #endif	/* CONFIG_CPU_THERMAL */
 

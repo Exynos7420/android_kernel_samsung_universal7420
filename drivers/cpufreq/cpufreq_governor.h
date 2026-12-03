@@ -286,7 +286,7 @@ static void _prefix_##_governor_limits(struct cpufreq_policy *policy)	\
 
 #define CPUFREQ_DBS_GOVERNOR_INITIALIZER(_name_, _prefix_)		\
 		.name = _name_,						\
-		.dynamic_switching = true,				\
+		.flags = CPUFREQ_GOV_DYNAMIC_SWITCHING,			\
 		.owner = THIS_MODULE,					\
 		.init = _prefix_##_governor_init,			\
 		.exit = _prefix_##_governor_exit,			\

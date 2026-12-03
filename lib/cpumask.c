@@ -5,6 +5,7 @@
 #include <linux/cpumask.h>
 #include <linux/export.h>
 #include <linux/bootmem.h>
+#include <linux/numa.h>
 
 int __first_cpu(const cpumask_t *srcp)
 {

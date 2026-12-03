@@ -594,6 +594,12 @@ static struct kbase_vinstr_client *kbasep_vinstr_attach_client(
 		cli->dump_buffers = (void *)(uintptr_t)vinstr_ctx->cpu_va;
 #endif
 
+	/* Initialise the reader state before the fd below can be used. */
+	atomic_set(&cli->read_idx, 0);
+	atomic_set(&cli->meta_idx, 0);
+	atomic_set(&cli->write_idx, 0);
+	init_waitqueue_head(&cli->waitq);
+
 	/* Prepare buffers. */
 	if (cli->buffer_count) {
 		int *fd = (int *)argp;
@@ -626,11 +632,6 @@ static struct kbase_vinstr_client *kbasep_vinstr_attach_client(
 	} else {
 		cli->legacy_buffer = (void __user *)argp;
 	}
-
-	atomic_set(&cli->read_idx, 0);
-	atomic_set(&cli->meta_idx, 0);
-	atomic_set(&cli->write_idx, 0);
-	init_waitqueue_head(&cli->waitq);
 
 	vinstr_ctx->nclients++;
 	list_add(&cli->list, &vinstr_ctx->idle_clients);

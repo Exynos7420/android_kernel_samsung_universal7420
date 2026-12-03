@@ -253,7 +253,7 @@ static int cmm_skip_blanks(char *cp, char **endp)
 
 static struct ctl_table cmm_table[];
 
-static int cmm_pages_handler(ctl_table *ctl, int write, void __user *buffer,
+static int cmm_pages_handler(ctl_table *ctl, int write, void *buffer,
 			     size_t *lenp, loff_t *ppos)
 {
 	char buf[16], *p;
@@ -267,8 +267,8 @@ static int cmm_pages_handler(ctl_table *ctl, int write, void __user *buffer,
 
 	if (write) {
 		len = *lenp;
-		if (copy_from_user(buf, buffer,
-				   len > sizeof(buf) ? sizeof(buf) : len))
+		if ((memcpy(buf, buffer,
+				   len > sizeof(buf) ? sizeof(buf) : len), 0))
 			return -EFAULT;
 		buf[sizeof(buf) - 1] = '\0';
 		cmm_skip_blanks(buf, &p);
@@ -285,7 +285,7 @@ static int cmm_pages_handler(ctl_table *ctl, int write, void __user *buffer,
 		len = sprintf(buf, "%ld\n", nr);
 		if (len > *lenp)
 			len = *lenp;
-		if (copy_to_user(buffer, buf, len))
+		if ((memcpy(buffer, buf, len), 0))
 			return -EFAULT;
 	}
 	*lenp = len;
@@ -293,7 +293,7 @@ static int cmm_pages_handler(ctl_table *ctl, int write, void __user *buffer,
 	return 0;
 }
 
-static int cmm_timeout_handler(ctl_table *ctl, int write,  void __user *buffer,
+static int cmm_timeout_handler(ctl_table *ctl, int write,  void *buffer,
 			       size_t *lenp, loff_t *ppos)
 {
 	char buf[64], *p;
@@ -307,8 +307,8 @@ static int cmm_timeout_handler(ctl_table *ctl, int write,  void __user *buffer,
 
 	if (write) {
 		len = *lenp;
-		if (copy_from_user(buf, buffer,
-				   len > sizeof(buf) ? sizeof(buf) : len))
+		if ((memcpy(buf, buffer,
+				   len > sizeof(buf) ? sizeof(buf) : len), 0))
 			return -EFAULT;
 		buf[sizeof(buf) - 1] = '\0';
 		cmm_skip_blanks(buf, &p);
@@ -321,8 +321,7 @@ static int cmm_timeout_handler(ctl_table *ctl, int write,  void __user *buffer,
 			      cmm_timeout_pages, cmm_timeout_seconds);
 		if (len > *lenp)
 			len = *lenp;
-		if (copy_to_user(buffer, buf, len))
-			return -EFAULT;
+		memcpy(buffer, buf, len);
 	}
 	*lenp = len;
 	*ppos += len;

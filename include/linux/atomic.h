@@ -484,6 +484,50 @@ static inline void atomic_or(int i, atomic_t *v)
 }
 #endif /* #ifndef CONFIG_ARCH_HAS_ATOMIC_OR */
 
+/*
+ * 3.10 backport: generic cmpxchg-loop forms of the 4.x atomic_andnot(),
+ * atomic_fetch_or() and atomic_fetch_andnot() (atomic_cmpxchg() is fully
+ * ordered, so are the fetch variants).
+ */
+#ifndef atomic_andnot
+static inline void atomic_andnot(int i, atomic_t *v)
+{
+	int old;
+	int new;
+
+	do {
+		old = atomic_read(v);
+		new = old & ~i;
+	} while (atomic_cmpxchg(v, old, new) != old);
+}
+#endif
+
+#ifndef atomic_fetch_or
+static inline int atomic_fetch_or(int i, atomic_t *v)
+{
+	int old;
+
+	do {
+		old = atomic_read(v);
+	} while (atomic_cmpxchg(v, old, old | i) != old);
+
+	return old;
+}
+#endif
+
+#ifndef atomic_fetch_andnot
+static inline int atomic_fetch_andnot(int i, atomic_t *v)
+{
+	int old;
+
+	do {
+		old = atomic_read(v);
+	} while (atomic_cmpxchg(v, old, old & ~i) != old);
+
+	return old;
+}
+#endif
+
 #include <asm-generic/atomic-long.h>
 #ifdef CONFIG_GENERIC_ATOMIC64
 #include <asm-generic/atomic64.h>

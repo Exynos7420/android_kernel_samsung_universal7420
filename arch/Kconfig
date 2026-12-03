@@ -208,6 +208,9 @@ config HAVE_DMA_ATTRS
 config HAVE_DMA_CONTIGUOUS
 	bool
 
+config USE_GENERIC_SMP_HELPERS
+	bool
+
 config GENERIC_SMP_IDLE_THREAD
        bool
 
@@ -577,6 +580,9 @@ config OLD_SIGACTION
 	  compatibility...
 
 config COMPAT_OLD_SIGACTION
+	bool
+
+config ARCH_SUPPORTS_RT
 	bool
 
 source "kernel/gcov/Kconfig"

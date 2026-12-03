@@ -670,7 +670,7 @@ int arch_setup_additional_pages(struct linux_binprm *bprm, int uses_interp)
 	if (!signal_page)
 		return -ENOMEM;
 
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 	addr = get_unmapped_area(NULL, 0, PAGE_SIZE, 0, 0);
 	if (IS_ERR_VALUE(addr)) {
 		ret = addr;
@@ -685,7 +685,7 @@ int arch_setup_additional_pages(struct linux_binprm *bprm, int uses_interp)
 		mm->context.sigpage = addr;
 
  up_fail:
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 	return ret;
 }
 #endif

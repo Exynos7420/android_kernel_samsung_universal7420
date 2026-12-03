@@ -179,7 +179,7 @@ static void handle_signal(int sig, siginfo_t *info, struct k_sigaction *ka,
 				regs->r00 = -EINTR;
 				break;
 			}
-			/* Fall through */
+			fallthrough;
 		case -ERESTARTNOINTR:
 			regs->r06 = regs->syscall_nr;
 			pt_set_elr(regs, pt_elr(regs) - 4);

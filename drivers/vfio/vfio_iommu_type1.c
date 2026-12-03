@@ -90,9 +90,9 @@ static void vfio_lock_acct_bg(struct work_struct *work)
 	struct mm_struct *mm;
 
 	mm = vwork->mm;
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 	mm->locked_vm += vwork->npage;
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 	mmput(mm);
 	kfree(vwork);
 }
@@ -105,9 +105,9 @@ static void vfio_lock_acct(long npage)
 	if (!current->mm)
 		return; /* process exited */
 
-	if (down_write_trylock(&current->mm->mmap_sem)) {
+	if (mmap_write_trylock(current->mm)) {
 		current->mm->locked_vm += npage;
-		up_write(&current->mm->mmap_sem);
+		mmap_write_unlock(current->mm);
 		return;
 	}
 
@@ -213,7 +213,7 @@ static int vaddr_get_pfn(unsigned long vaddr, int prot, unsigned long *pfn)
 		return 0;
 	}
 
-	down_read(&current->mm->mmap_sem);
+	mmap_read_lock(current->mm);
 
 	vma = find_vma_intersection(current->mm, vaddr, vaddr + 1);
 
@@ -223,7 +223,7 @@ static int vaddr_get_pfn(unsigned long vaddr, int prot, unsigned long *pfn)
 			ret = 0;
 	}
 
-	up_read(&current->mm->mmap_sem);
+	mmap_read_unlock(current->mm);
 
 	return ret;
 }

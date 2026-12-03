@@ -24,6 +24,8 @@
 #include "gpu_dvfs_handler.h"
 #include "gpu_dvfs_governor.h"
 
+#include <linux/devfreq_boost.h>
+
 #define GPU_SET_CLK_VOL(kbdev, prev_clk, clk, vol)			\
 ({			\
 	if (prev_clk < clk) {			\
@@ -377,6 +379,25 @@ int gpu_dvfs_clock_lock(gpu_dvfs_lock_command lock_command, gpu_dvfs_lock_type l
 	}
 
 	return 0;
+}
+
+/*
+ * Short GPU minimum clock for the input boost driver (devfreq_boost), in MHz.
+ * It has its own lock slot, so it combines with the sysfs/HAL min lock
+ * (gpu_min_clock, dvfs_min_lock) as a max and never overrides a max lock
+ * (thermal, gpu_max_clock). 0 releases it.
+ */
+int gpu_dvfs_input_boost_lock(int clock)
+{
+	struct kbase_device *kbdev = pkbdev;
+
+	if (!kbdev || !kbdev->platform_context)
+		return -ENODEV;
+
+	if (clock > 0)
+		return gpu_dvfs_clock_lock(GPU_DVFS_MIN_LOCK, INPUT_BOOST_LOCK, clock);
+
+	return gpu_dvfs_clock_lock(GPU_DVFS_MIN_UNLOCK, INPUT_BOOST_LOCK, 0);
 }
 
 void gpu_dvfs_timer_control(bool enable)

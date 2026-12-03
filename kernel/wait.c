@@ -166,6 +166,7 @@ int autoremove_wake_function(wait_queue_entry_t *wait, unsigned mode, int sync, 
 
 	if (ret)
 		list_del_init(&wait->entry);
+
 	return ret;
 }
 EXPORT_SYMBOL(autoremove_wake_function);

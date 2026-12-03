@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 #include <linux/acpi.h>
 #include <acpi/acpi_drivers.h>
 #include "tpm.h"

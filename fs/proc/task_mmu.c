@@ -174,7 +174,7 @@ static void vma_stop(struct proc_maps_private *priv)
 	struct mm_struct *mm = priv->mm;
 
 	release_task_mempolicy(priv);
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 	mmput(mm);
 }
 
@@ -212,7 +212,7 @@ static void *m_start(struct seq_file *m, loff_t *ppos)
 	if (!mm || !atomic_inc_not_zero(&mm->mm_users))
 		return NULL;
 
-	down_read(&mm->mmap_sem);
+	mmap_read_lock(mm);
 	hold_task_mempolicy(priv);
 	priv->tail_vma = get_gate_vma(mm);
 
@@ -771,7 +771,7 @@ static int proc_pid_smaps_simple_show(struct seq_file *m, void *v)
 	}
 
 	memset(&mss_total, 0, sizeof mss_total);
-	down_read(&mm->mmap_sem);
+	mmap_read_lock(mm);
 	vma = mm->mmap;
 	while (vma) {
 		memset(&mss, 0, sizeof mss);
@@ -785,7 +785,7 @@ static int proc_pid_smaps_simple_show(struct seq_file *m, void *v)
 		}
 		vma = vma->vm_next;
 	}
-	up_read(&mm->mmap_sem);
+	mmap_read_unlock(mm);
 	mmput(mm);
 
 	seq_printf(m,
@@ -892,13 +892,13 @@ static ssize_t clear_refs_write(struct file *file, const char __user *buf,
 			 * Writing 5 to /proc/pid/clear_refs resets the peak
 			 * resident set size to this mm's current rss value.
 			 */
-			down_write(&mm->mmap_sem);
+			mmap_write_lock(mm);
 			reset_mm_hiwater_rss(mm);
-			up_write(&mm->mmap_sem);
+			mmap_write_unlock(mm);
 			goto out_mm;
 		}
 
-		down_read(&mm->mmap_sem);
+		mmap_read_lock(mm);
 		for (vma = mm->mmap; vma; vma = vma->vm_next) {
 			clear_refs_walk.private = vma;
 			if (is_vm_hugetlb_page(vma))
@@ -920,7 +920,7 @@ static ssize_t clear_refs_write(struct file *file, const char __user *buf,
 					&clear_refs_walk);
 		}
 		flush_tlb_mm(mm);
-		up_read(&mm->mmap_sem);
+		mmap_read_unlock(mm);
 out_mm:
 		mmput(mm);
 	}
@@ -1229,9 +1229,9 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
 		/* overflow ? */
 		if (end < start_vaddr || end > end_vaddr)
 			end = end_vaddr;
-		down_read(&mm->mmap_sem);
+		mmap_read_lock(mm);
 		ret = walk_page_range(start_vaddr, end, &pagemap_walk);
-		up_read(&mm->mmap_sem);
+		mmap_read_unlock(mm);
 		start_vaddr = end;
 
 		len = min(count, PM_ENTRY_BYTES * pm.pos);

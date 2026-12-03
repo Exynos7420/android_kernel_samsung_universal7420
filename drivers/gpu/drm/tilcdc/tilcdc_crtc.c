@@ -326,7 +326,7 @@ static int tilcdc_crtc_mode_set(struct drm_crtc *crtc,
 			break;
 		case 32:
 			reg |= LCDC_V2_TFT_24BPP_UNPACK;
-			/* fallthrough */
+			fallthrough;
 		case 24:
 			reg |= LCDC_V2_TFT_24BPP_MODE;
 			break;

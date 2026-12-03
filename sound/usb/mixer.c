@@ -1977,7 +1977,7 @@ static int parse_audio_selector_unit(struct mixer_build *state, int unitid, void
 	else
 		cval->control = 0;
 
-	namelist = kmalloc(sizeof(char *) * desc->bNrInPins, GFP_KERNEL);
+	namelist = kmalloc_array(desc->bNrInPins, sizeof(char *), GFP_KERNEL);
 	if (! namelist) {
 		snd_printk(KERN_ERR "cannot malloc\n");
 		kfree(cval);

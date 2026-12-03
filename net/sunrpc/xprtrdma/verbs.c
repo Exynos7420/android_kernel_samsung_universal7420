@@ -197,7 +197,7 @@ void rpcrdma_event_process(struct ib_wc *wc)
 			}
 			atomic_set(&rep->rr_buffer->rb_credits, credits);
 		}
-		/* fall through */
+		fallthrough;
 	case IB_WC_BIND_MW:
 		rpcrdma_schedule_tasklet(rep);
 		break;

@@ -3836,7 +3836,7 @@ static void warn_scan_unevictable_pages(void)
 unsigned long scan_unevictable_pages;
 
 int scan_unevictable_handler(struct ctl_table *table, int write,
-			   void __user *buffer,
+			   void *buffer,
 			   size_t *length, loff_t *ppos)
 {
 	warn_scan_unevictable_pages();

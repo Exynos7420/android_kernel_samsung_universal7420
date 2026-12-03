@@ -36,6 +36,16 @@ enum hrtimer_mode {
 	HRTIMER_MODE_PINNED = 0x02,	/* Timer is bound to CPU */
 	HRTIMER_MODE_ABS_PINNED = 0x02,
 	HRTIMER_MODE_REL_PINNED = 0x03,
+
+	/*
+	 * 3.10 has no soft (softirq) expiry mode: every hrtimer callback runs
+	 * in hard interrupt context, so the _HARD modes used by the scheduler
+	 * since 5.4 are the plain modes here.
+	 */
+	HRTIMER_MODE_ABS_HARD = HRTIMER_MODE_ABS,
+	HRTIMER_MODE_REL_HARD = HRTIMER_MODE_REL,
+	HRTIMER_MODE_ABS_PINNED_HARD = HRTIMER_MODE_ABS_PINNED,
+	HRTIMER_MODE_REL_PINNED_HARD = HRTIMER_MODE_REL_PINNED,
 };
 
 /*

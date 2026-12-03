@@ -213,7 +213,7 @@ static long privcmd_ioctl_mmap(void __user *udata)
 	if (rc || list_empty(&pagelist))
 		goto out;
 
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 
 	{
 		struct page *page = list_first_entry(&pagelist,
@@ -238,7 +238,7 @@ static long privcmd_ioctl_mmap(void __user *udata)
 
 
 out_up:
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 
 out:
 	free_page_list(&pagelist);
@@ -415,7 +415,7 @@ static long privcmd_ioctl_mmap_batch(void __user *udata, int version)
 		}
 	}
 
-	down_write(&mm->mmap_sem);
+	mmap_write_lock(mm);
 
 	vma = find_vma(mm, m.addr);
 	if (!vma ||
@@ -423,14 +423,14 @@ static long privcmd_ioctl_mmap_batch(void __user *udata, int version)
 	    (m.addr != vma->vm_start) ||
 	    ((m.addr + (nr_pages << PAGE_SHIFT)) != vma->vm_end) ||
 	    !privcmd_enforce_singleshot_mapping(vma)) {
-		up_write(&mm->mmap_sem);
+		mmap_write_unlock(mm);
 		ret = -EINVAL;
 		goto out;
 	}
 	if (xen_feature(XENFEAT_auto_translated_physmap)) {
 		ret = alloc_empty_pages(vma, m.num);
 		if (ret < 0) {
-			up_write(&mm->mmap_sem);
+			mmap_write_unlock(mm);
 			goto out;
 		}
 	}
@@ -446,7 +446,7 @@ static long privcmd_ioctl_mmap_batch(void __user *udata, int version)
 	BUG_ON(traverse_pages(m.num, sizeof(xen_pfn_t),
 			     &pagelist, mmap_batch_fn, &state));
 
-	up_write(&mm->mmap_sem);
+	mmap_write_unlock(mm);
 
 	if (state.global_error) {
 		/* Write back errors in second pass. */

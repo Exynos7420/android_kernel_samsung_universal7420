@@ -3573,7 +3573,7 @@ static int packet_notifier(struct notifier_block *this, unsigned long msg, void 
 		case NETDEV_UNREGISTER:
 			if (po->mclist)
 				packet_dev_mclist(dev, po->mclist, -1);
-			/* fallthrough */
+			fallthrough;
 
 		case NETDEV_DOWN:
 			if (dev->ifindex == po->ifindex) {

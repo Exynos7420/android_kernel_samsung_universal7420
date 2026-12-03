@@ -20,6 +20,7 @@
 
 #include <linux/kernel.h>
 #include <linux/slab.h>
+#include <linux/overflow.h>
 #include <linux/module.h>
 #include <linux/string.h>
 #include "fsm.h"
@@ -32,8 +33,10 @@ mISDN_FsmNew(struct Fsm *fsm,
 {
 	int i;
 
-	fsm->jumpmatrix = kzalloc(sizeof(FSMFNPTR) * fsm->state_count *
-				  fsm->event_count, GFP_KERNEL);
+	fsm->jumpmatrix =
+		kzalloc(array3_size(sizeof(FSMFNPTR), fsm->state_count,
+				    fsm->event_count),
+			GFP_KERNEL);
 
 	for (i = 0; i < fncount; i++)
 		if ((fnlist[i].state >= fsm->state_count) ||

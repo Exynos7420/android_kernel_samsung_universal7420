@@ -1,18 +1,9 @@
 /*
- * Generic entry point for the idle threads
+ * Generic entry points for the idle threads
  */
-#include <linux/sched.h>
-#include <linux/cpu.h>
-#include <linux/tick.h>
-#include <linux/mm.h>
-#include <linux/stackprotector.h>
-#include <linux/cpuidle.h>
-
-#include <asm/tlb.h>
+#include "../sched/sched.h"
 
 #include <trace/events/power.h>
-
-#include "../sched/sched.h"
 
 /**
  * sched_idle_set_state - Record idle state for the current CPU.
@@ -97,6 +88,11 @@ static void cpu_idle_loop(void)
 #endif
 	while (1) {
 		/*
+		 * Check if we need to update blocked load
+		 */
+		nohz_run_idle_balance(cpu);
+
+		/*
 		 * If the arch has a polling bit, we maintain an invariant:
 		 *
 		 * Our polling bit is clear if we're not scheduled (i.e. if
@@ -168,28 +164,17 @@ static void cpu_idle_loop(void)
 		 */
 		smp_mb__after_atomic();
 
-		sched_ttwu_pending();
+		/*
+		 * RCU relies on this call to be done outside of an RCU read-side
+		 * critical section.
+		 */
+		flush_smp_call_function_from_idle();
 		schedule_idle();
 	}
 }
 
 void cpu_startup_entry(enum cpuhp_state state)
 {
-	/*
-	 * This #ifdef needs to die, but it's too late in the cycle to
-	 * make this generic (arm and sh have never invoked the canary
-	 * init for the non boot cpus!). Will be fixed in 3.11
-	 */
-#ifdef CONFIG_X86
-	/*
-	 * If we're the non-boot CPU, nothing set the stack canary up
-	 * for us. The boot CPU already has it initialized but no harm
-	 * in doing it again. This is a good place for updating it, as
-	 * we wont ever return from this function (so the invalid
-	 * canaries already on the stack wont ever trigger).
-	 */
-	boot_init_stack_canary();
-#endif
 	arch_cpu_idle_prepare();
 	cpu_idle_loop();
 }

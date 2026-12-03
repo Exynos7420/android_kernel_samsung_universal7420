@@ -34,6 +34,7 @@
 #include <linux/exynos-ss.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
+#include <linux/energy_model.h>
 
 #if defined(CONFIG_SEC_PM) && defined(CONFIG_MUIC_NOTIFIER)
 #include <linux/muic/muic.h>
@@ -838,6 +839,9 @@ static int exynos_cpufreq_resume(struct cpufreq_policy *policy)
 	/* Update policy->cur value to resume frequency */
 	cur = get_cur_cluster(policy->cpu);
 	policy->cur = exynos_getspeed_cluster(cur);
+	/* resync the frequency invariance scale without a transition */
+	arch_set_freq_scale(policy->related_cpus, policy->cur,
+			    policy->cpuinfo.max_freq);
 
 	return 0;
 }
@@ -1114,9 +1118,165 @@ static struct notifier_block exynos_tmu_nb = {
 };
 #endif
 
+#if defined(CONFIG_ENERGY_MODEL) && defined(CONFIG_SOC_EXYNOS7420)
+/*
+ * Energy Model of the two Exynos 7420 clusters (perf domains = cpufreq policies).
+ *
+ * Source: the measured power model of 2026-11-30 (tools/eas/power-results/pm2.csv,
+ * analyze_power.py), the same numbers as the 3.18-era EAS tables in
+ * arch/arm64/kernel/topology.c. That model splits the power of an OPP into a per-core
+ * part (little/big_core_cap[]) and a shared cluster part (little/big_cluster_cap[]),
+ * in mW, from a regression P = idle + n * (a*f*V^2 + b*V^2) + (c*f*V^2 + d*V^2) over
+ * 1- and 4-busy-core measurements at the undervolted voltages.
+ *
+ * The 4.20 Energy Model has no cluster level: it wants the power of one busy CPU in mW
+ * and estimates a domain's energy as cost(OPP) * sum(CPU util), i.e. linear in the
+ * busy time of each CPU. The value per OPP below is core + cluster power: exact for one
+ * busy CPU per cluster (the shared power is paid while that CPU runs, as in the 3.18
+ * energy_diff(), which charged the cluster at the busy fraction of its most utilised
+ * CPU) and an upper bound when several CPUs of the cluster run at the same time.
+ * The idle-state powers of the old tables (3-18 mW, not resolvable by the gauge) have
+ * no place in the 4.20 EM and are dropped.
+ *
+ * Every frequency of the SoC tables has an entry, including the steps the driver
+ * takes out after undervolting (LITTLE 200 MHz; big 200-500, 700 and 1400 MHz), which
+ * use the regression at their voltage (the one of the next kept OPP). Only the
+ * frequencies valid in the cpufreq table at registration time are registered (the
+ * EM must match what cpufreq can select, and its top state must be
+ * cpuinfo.max_freq so that the EM capacities match schedutil's frequency mapping).
+ * Frequencies above the supported maximum (not undervolted, never valid) have no
+ * entry: if one became valid the registration fails and EAS stays off.
+ */
+struct exynos_em_opp {
+	unsigned int khz;
+	unsigned int mw;	/* core + cluster power of one busy CPU */
+};
+
+static const struct exynos_em_opp exynos7420_em_little[] = {
+	{  200000,  35 },	/* not in cpufreq (same voltage as 300 MHz) */
+	{  300000,  38 },
+	{  400000,  42 },
+	{  500000,  50 },
+	{  600000,  57 },
+	{  700000,  63 },
+	{  800000,  71 },
+	{  900000,  80 },
+	{ 1000000,  91 },
+	{ 1104000, 110 },
+	{ 1200000, 122 },
+	{ 1296000, 136 },
+	{ 1400000, 155 },
+	{ 1500000, 177 },
+};
+
+static const struct exynos_em_opp exynos7420_em_big[] = {
+	{  200000,   41 },	/* 200-500 MHz: not in cpufreq (voltage of 600 MHz) */
+	{  300000,   62 },
+	{  400000,   83 },
+	{  500000,  103 },
+	{  600000,  124 },
+	{  700000,  157 },	/* not in cpufreq (voltage of 800 MHz) */
+	{  800000,  179 },
+	{  900000,  206 },
+	{ 1000000,  243 },
+	{ 1100000,  277 },
+	{ 1200000,  326 },
+	{ 1300000,  372 },
+	{ 1400000,  445 },	/* not in cpufreq (voltage of 1500 MHz) */
+	{ 1500000,  477 },
+	{ 1600000,  552 },
+	{ 1704000,  636 },
+	{ 1800000,  724 },
+	{ 1896000,  833 },
+	{ 2000000,  904 },
+	{ 2100000, 1004 },
+};
+
+static cluster_type exynos_em_cluster(int cpu)
+{
+	return cpumask_test_cpu(cpu, &cluster_cpus[CL_ONE]) ? CL_ONE : CL_ZERO;
+}
+
+/* EM callback: the lowest valid cpufreq frequency >= *freq and its power */
+static int exynos_em_active_power(unsigned long *power, unsigned long *freq,
+				  struct device *cpu_dev)
+{
+	int cpu = cpu_dev->id;
+	cluster_type cl = exynos_em_cluster(cpu);
+	struct cpufreq_frequency_table *table = exynos_info[cl]->freq_table;
+	const struct exynos_em_opp *opp;
+	unsigned int f, best = UINT_MAX;
+	int i, n;
+
+	for (i = 0; table[i].frequency != CPUFREQ_TABLE_END; i++) {
+		f = table[i].frequency;
+		if (f == CPUFREQ_ENTRY_INVALID || f < *freq)
+			continue;
+		if (f < best)
+			best = f;
+	}
+	if (best == UINT_MAX)
+		return -EINVAL;
+
+	if (cl == CL_ONE) {
+		opp = exynos7420_em_big;
+		n = ARRAY_SIZE(exynos7420_em_big);
+	} else {
+		opp = exynos7420_em_little;
+		n = ARRAY_SIZE(exynos7420_em_little);
+	}
+	for (i = 0; i < n; i++) {
+		if (opp[i].khz == best) {
+			*freq = best;
+			*power = opp[i].mw;
+			return 0;
+		}
+	}
+
+	pr_err("%s: no power for cpu%d at %u kHz\n", __func__, cpu, best);
+	return -EINVAL;
+}
+
+/*
+ * Called from ->init(), where the policy exists and its CPUs are set (mainline drivers
+ * register their EM at the same place). Later ->init() calls for the same cluster
+ * (hotplug) get -EEXIST from the EM and are ignored. The scheduler picks the perf
+ * domains up when the domains are rebuilt (governor start, hotplug).
+ */
+static void exynos_cpufreq_em_register(struct cpufreq_policy *policy, cluster_type cl)
+{
+	struct em_data_callback em_cb = EM_DATA_CB(exynos_em_active_power);
+	struct cpufreq_frequency_table *table = exynos_info[cl]->freq_table;
+	struct device *cpu_dev;
+	unsigned int nr = 0;
+	int i, ret;
+
+	cpu_dev = get_cpu_device(cpumask_first(policy->related_cpus));
+	if (!cpu_dev)
+		return;
+
+	for (i = 0; table[i].frequency != CPUFREQ_TABLE_END; i++)
+		if (table[i].frequency != CPUFREQ_ENTRY_INVALID)
+			nr++;
+
+	ret = em_dev_register_perf_domain(cpu_dev, nr, &em_cb,
+					  policy->related_cpus);
+	if (!ret)
+		pr_info("%s: energy model of cluster %d registered (%u states)\n",
+			__func__, cl, nr);
+	else if (ret != -EEXIST)
+		pr_err("%s: energy model of cluster %d not registered: %d\n",
+			__func__, cl, ret);
+}
+#else
+static inline void exynos_cpufreq_em_register(struct cpufreq_policy *policy,
+					      cluster_type cl) { }
+#endif
+
 static int exynos_cpufreq_cpu_init(struct cpufreq_policy *policy)
 {
 	unsigned int cur = get_cur_cluster(policy->cpu);
+	int ret;
 
 	pr_debug("%s: cpu[%d]\n", __func__, policy->cpu);
 
@@ -1135,7 +1295,20 @@ static int exynos_cpufreq_cpu_init(struct cpufreq_policy *policy)
 		cpumask_copy(policy->related_cpus, &cluster_cpus[CL_ZERO]);
 	}
 
-	return cpufreq_frequency_table_cpuinfo(policy, exynos_info[cur]->freq_table);
+	ret = cpufreq_frequency_table_cpuinfo(policy, exynos_info[cur]->freq_table);
+	if (!ret) {
+		exynos_cpufreq_em_register(policy, cur);
+		/*
+		 * The cpufreq core only updates the frequency invariance scale on
+		 * a transition (POSTCHANGE). Seed it with the frequency the
+		 * cluster runs at now: at boot and when the cluster comes back
+		 * after all of its CPUs were offline (the policy is re-created).
+		 */
+		arch_set_freq_scale(policy->related_cpus, policy->cur,
+				    policy->cpuinfo.max_freq);
+	}
+
+	return ret;
 }
 
 static struct cpufreq_driver exynos_driver = {
