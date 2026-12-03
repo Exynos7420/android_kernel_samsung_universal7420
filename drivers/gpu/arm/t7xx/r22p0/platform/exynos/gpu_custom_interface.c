@@ -977,7 +977,8 @@ static ssize_t set_touch_boost_down_threshold(struct device *dev, struct device_
 /*
  * Power HAL hold (level style): a valid boost clock (same rule as
  * touch_boost_clock) holds the soft floor at that clock until 0 is written,
- * at most GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write. Reads show
+ * at most GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write or the last
+ * input packet while the hold was active. Reads show
  * the current hold clock, 0 if none or expired.
  */
 static ssize_t show_touch_boost_hold(struct device *dev, struct device_attribute *attr, char *buf)

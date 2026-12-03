@@ -65,7 +65,7 @@ int gpu_dvfs_decide_max_clock(struct exynos_context *platform);
 #define GPU_TOUCH_BOOST_DEF_UP_THR	70
 #define GPU_TOUCH_BOOST_DEF_DOWN_THR	55
 #define GPU_TOUCH_BOOST_MAX_MS		2000
-/* a touch_boost_hold expires this long after the last hold write (dead HAL guard) */
+/* a touch_boost_hold expires this long after the last hold write or input packet (dead HAL guard) */
 #ifndef GPU_TOUCH_BOOST_HOLD_MAX_MS
 #define GPU_TOUCH_BOOST_HOLD_MAX_MS	10000
 #endif

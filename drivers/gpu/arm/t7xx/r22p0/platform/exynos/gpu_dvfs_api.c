@@ -435,10 +435,11 @@ int gpu_dvfs_input_boost_lock(int clock)
  *
  * The power HAL can also hold the floor through sysfs touch_boost_hold
  * (level style: a boost clock holds, 0 releases), for as long as it considers
- * the interaction active (e.g. until the display is idle). The floor is then
- * max(window clock if the window is open, hold clock), capped by the max lock.
- * A hold expires GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write, so a
- * dead HAL can never pin the floor. Release, expiry and cancel behave like the
+ * the interaction active. The floor is then max(window clock if the window is
+ * open, hold clock), capped by the max lock. A hold expires
+ * GPU_TOUCH_BOOST_HOLD_MAX_MS after the last hold write or the last input
+ * packet while it was still active, whichever is later, so a dead HAL can
+ * never pin the floor past that. Release, expiry and cancel behave like the
  * end of a window: the governor decays through its hysteresis.
  */
 #ifdef CONFIG_CPU_THERMAL_IPA
@@ -539,10 +540,20 @@ void gpu_dvfs_touch_boost_kick(void)
 	if (!ACCESS_ONCE(platform->tb.enabled) || !platform->dvfs_status ||
 			ACCESS_ONCE(platform->governor_type) != G3D_DVFS_GOVERNOR_QUICKSTEP)
 		goto out;
+	now = jiffies;
+	/*
+	 * Input keeps a live HAL hold alive: libperfmgr writes the node only when
+	 * its value changes, so during one long interaction it writes the hold
+	 * once and releases at the end. Push the safety deadline on with every
+	 * packet while the hold is still active; an expired hold stays expired
+	 * until the next hold write. A racing release/cancel clears the clock, so
+	 * a late deadline store here cannot revive a dropped hold.
+	 */
+	if (gpu_dvfs_touch_boost_hold_get(platform, NULL) > 0)
+		ACCESS_ONCE(platform->tb.hold_until) = now + msecs_to_jiffies(GPU_TOUCH_BOOST_HOLD_MAX_MS);
 	win = ACCESS_ONCE(platform->tb.window_ms);
 	if (!win)
 		goto out;
-	now = jiffies;
 	old = ACCESS_ONCE(platform->tb.until);
 	new = now + msecs_to_jiffies(win);
 	if (time_after(new, old))
@@ -577,7 +588,8 @@ void gpu_dvfs_touch_boost_cancel(void)
 /*
  * sysfs touch_boost_hold (power HAL), process context. clock (already checked
  * with gpu_dvfs_touch_boost_clock_ok()) > 0: hold the floor at clock until it
- * is released, at most GPU_TOUCH_BOOST_HOLD_MAX_MS after this write, and apply
+ * is released, at most GPU_TOUCH_BOOST_HOLD_MAX_MS after this write or the
+ * last input packet that refreshed it (see the kick), and apply
  * it at once like a kick. 0: release; the governor decays from here through
  * its hysteresis, as after a touch window (an open window keeps its floor).
  * The hold is stored even while touch boost is off or the governor is not
