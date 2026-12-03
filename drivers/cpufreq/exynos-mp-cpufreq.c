@@ -1140,9 +1140,10 @@ static struct notifier_block exynos_tmu_nb = {
  *
  * Every frequency of the SoC tables has an entry, including the steps the driver
  * takes out after undervolting (LITTLE 200 MHz; big 200-500, 700 and 1400 MHz), which
- * use the regression at their voltage (the one of the next kept OPP). Only the
- * frequencies valid in the cpufreq table at registration time are registered (the
- * EM must match what cpufreq can select, and its top state must be
+ * use the regression at their voltage (the one of the next kept OPP), and LITTLE 300 MHz,
+ * which the driver drops as the least efficient step (cost P * fmax / f = 190 vs 157.5
+ * at 400 MHz). Only the frequencies valid in the cpufreq table at registration time
+ * are registered (the EM must match what cpufreq can select, and its top state must be
  * cpuinfo.max_freq so that the EM capacities match schedutil's frequency mapping).
  * Frequencies above the supported maximum (not undervolted, never valid) have no
  * entry: if one became valid the registration fails and EAS stays off.
@@ -1154,7 +1155,7 @@ struct exynos_em_opp {
 
 static const struct exynos_em_opp exynos7420_em_little[] = {
 	{  200000,  35 },	/* not in cpufreq (same voltage as 300 MHz) */
-	{  300000,  38 },
+	{  300000,  38 },	/* not in cpufreq (least efficient step) */
 	{  400000,  42 },
 	{  500000,  50 },
 	{  600000,  57 },

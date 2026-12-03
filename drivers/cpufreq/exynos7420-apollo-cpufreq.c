@@ -283,9 +283,14 @@ static void __init set_volt_table_CA53(void)
 	/*
 	 * 200 MHz needs the same voltage as 300 MHz after undervolting, so it only costs energy: take it
 	 * out of the table (after the ASV lookup above, which needs the real frequencies).
+	 * 300 MHz is the least efficient step left (energy model cost P * fmax / f: 190 at 300 MHz,
+	 * 157.5 at 400 MHz) and makes little@300 look more expensive per unit of util than big@600 to
+	 * EAS; it also cost wake-up latency (ping-pong round trip 119 -> 110 us at a 400 MHz floor).
+	 * Keep the stock 400 MHz minimum.
 	 */
-	exynos7420_freq_table_CA53[L18].frequency = CPUFREQ_ENTRY_INVALID;
-	min_support_idx_CA53 = L17;	/* 300MHz */
+	exynos7420_freq_table_CA53[L18].frequency = CPUFREQ_ENTRY_INVALID;	/* 200 */
+	exynos7420_freq_table_CA53[L17].frequency = CPUFREQ_ENTRY_INVALID;	/* 300 */
+	min_support_idx_CA53 = L16;	/* 400MHz */
 	pr_info("CPUFREQ of CA53 max_freq : L%d %u khz\n", max_support_idx_CA53,
 		exynos7420_freq_table_CA53[max_support_idx_CA53].frequency);
 	pr_info("CPUFREQ of CA53 min_freq : L%d %u khz\n", min_support_idx_CA53,
