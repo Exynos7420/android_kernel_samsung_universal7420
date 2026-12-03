@@ -439,6 +439,40 @@ static bool sugov_iowait_reset(struct sugov_cpu *sg_cpu, u64 time,
 }
 
 /**
+ * sugov_iowait_cap() - Cap a held IO boost at the waking rq's uclamp.max.
+ * @sg_cpu: the sugov data for the CPU being boosted
+ *
+ * sugov_iowait_apply() clamps the boost with the rq's uclamp values only when
+ * the boost is used. A held boost is neither decayed nor reset, so a task
+ * capped by uclamp.max could otherwise double it up to SCHED_CAPACITY_SCALE,
+ * and the boost would then escape the clamp as soon as an uncapped task
+ * raises the rq's max clamp within the hold. This runs after uclamp_rq_inc()
+ * of the waking task (enqueue_task()), so the rq's max clamp includes it.
+ * Never caps below IOWAIT_BOOST_MIN, where mainline starts anyway; the
+ * apply-time clamp still covers that. Without a hold the boost is left
+ * alone: mainline behaviour.
+ */
+static void sugov_iowait_cap(struct sugov_cpu *sg_cpu)
+{
+	unsigned long max, cap;
+
+	if (!uclamp_is_used() ||
+	    !READ_ONCE(sg_cpu->sg_policy->iowait_boost_hold_ns))
+		return;
+
+	max = arch_scale_cpu_capacity(sg_cpu->cpu);
+	cap = uclamp_rq_get(cpu_rq(sg_cpu->cpu), UCLAMP_MAX);
+	if (cap >= max)
+		return;
+
+	/* uclamp.max is in capacity scale, iowait_boost is relative to max */
+	cap = max_t(unsigned long, (cap << SCHED_CAPACITY_SHIFT) / max,
+		    IOWAIT_BOOST_MIN);
+	if (sg_cpu->iowait_boost > cap)
+		sg_cpu->iowait_boost = cap;
+}
+
+/**
  * sugov_iowait_boost() - Updates the IO boost status of a CPU.
  * @sg_cpu: the sugov data for the CPU to boost
  * @time: the update time from the caller
@@ -486,6 +520,7 @@ static void sugov_iowait_boost(struct sugov_cpu *sg_cpu, u64 time,
 	if (sg_cpu->iowait_boost) {
 		sg_cpu->iowait_boost =
 			min_t(unsigned int, sg_cpu->iowait_boost << 1, SCHED_CAPACITY_SCALE);
+		sugov_iowait_cap(sg_cpu);
 		return;
 	}
 
