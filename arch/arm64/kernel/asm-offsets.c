@@ -26,6 +26,7 @@
 #include <asm/memory.h>
 #include <asm/smp_plat.h>
 #include <asm/suspend.h>
+#include <asm/unistd.h>
 #include <asm/vdso_datapage.h>
 #include <linux/kbuild.h>
 
@@ -68,6 +69,10 @@ int main(void)
   DEFINE(S_ORIG_ADDR_LIMIT,	offsetof(struct pt_regs, orig_addr_limit));
   DEFINE(S_FRAME_SIZE,		sizeof(struct pt_regs));
   BLANK();
+#ifdef CONFIG_COMPAT
+  DEFINE(COMPAT_NR_SYSCALLS,	__NR_compat_syscalls);
+  BLANK();
+#endif
   DEFINE(MM_CONTEXT_ID,		offsetof(struct mm_struct, context.id.counter));
   BLANK();
   DEFINE(VMA_VM_MM,		offsetof(struct vm_area_struct, vm_mm));
