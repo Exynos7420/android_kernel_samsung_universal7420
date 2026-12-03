@@ -5263,8 +5263,13 @@ static void css_release_work_fn(struct work_struct *work)
 	} else {
 		struct cgroup *tcgrp;
 
-		/* cgroup release path */
-		TRACE_CGROUP_PATH(release, cgrp);
+		/*
+		 * cgroup release path.  A cgroup whose mkdir failed in
+		 * kernfs_create_dir() gets here without a kernfs node, and
+		 * the path lookup would dereference it.
+		 */
+		if (cgrp->kn)
+			TRACE_CGROUP_PATH(release, cgrp);
 
 		spin_lock_irq(&css_set_lock);
 		for (tcgrp = cgroup_parent(cgrp); tcgrp;
