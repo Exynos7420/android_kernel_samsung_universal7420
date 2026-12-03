@@ -203,6 +203,13 @@ static int gpu_validate_attrib_data(struct exynos_context *platform)
 	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_TABLE_SIZE_BOOSTER);
 	gpu_dvfs_update_table_size(G3D_DVFS_GOVERNOR_BOOSTER, (u32) data);
 
+	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_START_CLOCK_QUICKSTEP);
+	gpu_dvfs_update_start_clk(G3D_DVFS_GOVERNOR_QUICKSTEP, data == 0 ? 266 : (u32) data);
+	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_TABLE_QUICKSTEP);
+	gpu_dvfs_update_table(G3D_DVFS_GOVERNOR_QUICKSTEP, (gpu_dvfs_info *) data);
+	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_TABLE_SIZE_QUICKSTEP);
+	gpu_dvfs_update_table_size(G3D_DVFS_GOVERNOR_QUICKSTEP, (u32) data);
+
 	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_START_CLOCK_INTERACTIVE);
 	gpu_dvfs_update_start_clk(G3D_DVFS_GOVERNOR_INTERACTIVE, data == 0 ? 266 : (u32) data);
 	data = gpu_get_attrib_data(attrib, GPU_GOVERNOR_TABLE_INTERACTIVE);

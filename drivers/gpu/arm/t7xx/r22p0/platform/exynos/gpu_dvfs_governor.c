@@ -34,6 +34,7 @@ static int gpu_dvfs_governor_default(struct exynos_context *platform, int utiliz
 static int gpu_dvfs_governor_interactive(struct exynos_context *platform, int utilization);
 static int gpu_dvfs_governor_static(struct exynos_context *platform, int utilization);
 static int gpu_dvfs_governor_booster(struct exynos_context *platform, int utilization);
+static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int utilization);
 
 static gpu_dvfs_governor_info governor_info[G3D_MAX_GOVERNOR_NUM] = {
 	{
@@ -58,6 +59,12 @@ static gpu_dvfs_governor_info governor_info[G3D_MAX_GOVERNOR_NUM] = {
 		G3D_DVFS_GOVERNOR_BOOSTER,
 		"Booster",
 		gpu_dvfs_governor_booster,
+		NULL
+	},
+	{
+		G3D_DVFS_GOVERNOR_QUICKSTEP,
+		"Quickstep",
+		gpu_dvfs_governor_quickstep,
 		NULL
 	},
 };
@@ -226,6 +233,55 @@ static int gpu_dvfs_governor_booster(struct exynos_context *platform, int utiliz
 					&& (platform->step <= gpu_dvfs_get_level(platform->gpu_min_clock)));
 
 	weight = cur_weight;
+
+	return 0;
+}
+
+/*
+ * Quickstep: modelled on the Pixel (Tensor) Mali "quickstep" governor.
+ * Clock up as soon as utilization exceeds the level's max threshold, by two
+ * levels if it overshoots half way to 100%; clock down one level only after
+ * the utilization has stayed below the level's min threshold for the level's
+ * hysteresis (down_staycount) number of calls.
+ */
+static int gpu_dvfs_governor_quickstep(struct exynos_context *platform, int utilization)
+{
+	int level_max, level_min;
+
+	DVFS_ASSERT(platform);
+
+	level_max = gpu_dvfs_get_level(platform->gpu_max_clock);
+	level_min = gpu_dvfs_get_level(platform->gpu_min_clock);
+
+	if ((platform->step > level_max) && (utilization > platform->table[platform->step].max_threshold)) {
+		if ((platform->step >= level_max + 2)
+				&& (utilization > (100 + platform->table[platform->step].max_threshold) / 2)) {
+			platform->step -= 2;
+			platform->down_requirement = platform->table[platform->step].down_staycount / 2;
+		} else {
+			platform->step--;
+			platform->down_requirement = platform->table[platform->step].down_staycount;
+		}
+#ifdef CONFIG_MALI_SEC_HWCNT
+		if ((!platform->hwcnt_bt_clk) && (platform->table[platform->step].clock > platform->gpu_max_clock_limit))
+			platform->step = gpu_dvfs_get_level(platform->gpu_max_clock_limit);
+#else
+		if (platform->table[platform->step].clock > platform->gpu_max_clock_limit)
+			platform->step = gpu_dvfs_get_level(platform->gpu_max_clock_limit);
+#endif
+		if (platform->down_requirement < 1)
+			platform->down_requirement = 1;
+	} else if ((platform->step < level_min) && (utilization < platform->table[platform->step].min_threshold)) {
+		platform->down_requirement--;
+		if (platform->down_requirement <= 0) {
+			platform->step++;
+			platform->down_requirement = platform->table[platform->step].down_staycount;
+		}
+	} else {
+		platform->down_requirement = platform->table[platform->step].down_staycount;
+	}
+
+	DVFS_ASSERT((platform->step >= level_max) && (platform->step <= level_min));
 
 	return 0;
 }
