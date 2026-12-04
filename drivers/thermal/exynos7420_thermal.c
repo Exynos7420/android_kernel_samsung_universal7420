@@ -684,6 +684,7 @@ static void exynos_report_trigger(void)
 	char data[10];
 	char *envp[] = { data, NULL };
 	enum thermal_trip_type type = 0;
+	static unsigned int last_level = UINT_MAX;
 
 	if (!th_zone || !th_zone->therm_dev)
 		return;
@@ -715,6 +716,15 @@ static void exynos_report_trigger(void)
 	}
 
 	mutex_unlock(&th_zone->therm_dev->lock);
+
+	/*
+	 * The TMU interrupt fires on every threshold crossing of every sensor,
+	 * more than a hundred times a second while the SoC sits near a trip
+	 * point. Only tell user space when the trip level really changed.
+	 */
+	if (i == last_level)
+		return;
+	last_level = i;
 
 	snprintf(data, sizeof(data), "%u", i);
 	kobject_uevent_env(&th_zone->therm_dev->device.kobj, KOBJ_CHANGE, envp);
