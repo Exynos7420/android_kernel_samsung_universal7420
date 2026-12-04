@@ -67,7 +67,6 @@ config DEFAULT_IOSCHED
 
 config DEFAULT_MQ_IOSCHED
 	string "Default I/O scheduler for blk-mq (single hardware queue) devices"
-	default "bfq" if IOSCHED_BFQ=y
 	default "mq-deadline"
 	help
 	  Name of the scheduler elevator_init() attaches to a blk-mq queue
