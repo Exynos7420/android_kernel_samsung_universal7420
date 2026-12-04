@@ -903,6 +903,22 @@ __SYSCALL(438, sys_ni_syscall)
 __SYSCALL(439, sys_ni_syscall)
 #define __NR_process_madvise 440
 __SYSCALL(__NR_process_madvise, sys_process_madvise)
+//#define __NR_epoll_pwait2 441
+__SYSCALL(441, sys_ni_syscall)
+//#define __NR_mount_setattr 442
+__SYSCALL(442, sys_ni_syscall)
+//#define __NR_quotactl_fd 443
+__SYSCALL(443, sys_ni_syscall)
+//#define __NR_landlock_create_ruleset 444
+__SYSCALL(444, sys_ni_syscall)
+//#define __NR_landlock_add_rule 445
+__SYSCALL(445, sys_ni_syscall)
+//#define __NR_landlock_restrict_self 446
+__SYSCALL(446, sys_ni_syscall)
+//#define __NR_memfd_secret 447
+__SYSCALL(447, sys_ni_syscall)
+#define __NR_process_mrelease 448
+__SYSCALL(__NR_process_mrelease, sys_process_mrelease)
 
 /*
  * Please add new compat syscalls above this comment and update

@@ -22,6 +22,7 @@
 #include <linux/pagemap.h>
 #include <linux/migrate.h>
 #include <linux/hashtable.h>
+#include <linux/oom.h>
 
 #include <asm/tlb.h>
 #include <asm/pgalloc.h>
@@ -729,6 +730,16 @@ static int __do_huge_pmd_anonymous_page(struct mm_struct *mm,
 		pte_free(mm, pgtable);
 	} else {
 		pmd_t entry;
+		int ret;
+
+		ret = check_stable_address_space(mm);
+		if (ret) {
+			/* the caller uncharges and frees the page */
+			spin_unlock(&mm->page_table_lock);
+			pte_free(mm, pgtable);
+			return ret;
+		}
+
 		entry = mk_huge_pmd(page, vma);
 		page_add_new_anon_rmap(page, vma, haddr);
 		set_pmd_at(mm, haddr, pmd, entry);
@@ -786,6 +797,7 @@ int do_huge_pmd_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 	struct page *page;
 	unsigned long haddr = address & HPAGE_PMD_MASK;
 	pte_t *pte;
+	int ret;
 
 	if (haddr >= vma->vm_start && haddr + HPAGE_PMD_SIZE <= vma->vm_end) {
 		if (unlikely(anon_vma_prepare(vma)))
@@ -807,14 +819,18 @@ int do_huge_pmd_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 				goto out;
 			}
 			spin_lock(&mm->page_table_lock);
-			set = set_huge_zero_page(pgtable, mm, vma, haddr, pmd,
-					zero_page);
+			ret = check_stable_address_space(mm);
+			if (ret)
+				set = false;
+			else
+				set = set_huge_zero_page(pgtable, mm, vma,
+						haddr, pmd, zero_page);
 			spin_unlock(&mm->page_table_lock);
 			if (!set) {
 				pte_free(mm, pgtable);
 				put_huge_zero_page();
 			}
-			return 0;
+			return ret;
 		}
 		page = alloc_hugepage_vma(transparent_hugepage_defrag(vma),
 					  vma, haddr, numa_node_id(), 0);
@@ -827,10 +843,13 @@ int do_huge_pmd_anonymous_page(struct mm_struct *mm, struct vm_area_struct *vma,
 			put_page(page);
 			goto out;
 		}
-		if (unlikely(__do_huge_pmd_anonymous_page(mm, vma, haddr, pmd,
-							  page))) {
+		ret = __do_huge_pmd_anonymous_page(mm, vma, haddr, pmd, page);
+		if (unlikely(ret)) {
 			mem_cgroup_uncharge_page(page);
 			put_page(page);
+			/* unstable (reaped) mm: no point falling back */
+			if (ret & VM_FAULT_SIGBUS)
+				return ret;
 			goto out;
 		}
 
